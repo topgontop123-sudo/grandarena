@@ -125,6 +125,10 @@ function pushRemote() {
 function mergeDb(remote, local) {
   const out = Object.assign({ users: [], sessions: {}, nextId: 1, settings: {} }, remote);
   if (!out.settings || typeof out.settings !== 'object') out.settings = {};
+  /* Keep the database URL/token saved on this server so cloud save stays on after a load. */
+  const localSettings = (local && local.settings) || {};
+  if (localSettings.kvUrl) out.settings.kvUrl = localSettings.kvUrl;
+  if (localSettings.kvToken) out.settings.kvToken = localSettings.kvToken;
   if (!Array.isArray(out.users)) out.users = [];
   if (!out.sessions || typeof out.sessions !== 'object') out.sessions = {};
   const emails = new Set(out.users.map(u => String(u.email || '').toLowerCase()));
