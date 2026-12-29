@@ -1765,6 +1765,7 @@
         return;
       }
       saveBackup();
+      if (coachAskInput) coachAskInput.placeholder = account.owner ? 'Ask me anything (clean questions only)...' : 'Ask about chess or GrandArena...';
       const box = mkEl('div', 'acct-box');
       const wrap = mkEl('div', 'acct');
       wrap.appendChild(mkEl('span', 'acct-av', String(account.name || '?').slice(0, 1).toUpperCase()));
