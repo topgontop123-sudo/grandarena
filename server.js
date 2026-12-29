@@ -832,6 +832,44 @@ const COACH_FAIL_REPLY = "Sorry, I could not think right now. Try again in a mom
 function cleanCoachText(text) {
   return String(text || '').replace(/https?:\/\/\S+/gi, '').replace(/\s+/g, ' ').trim().slice(0, 380);
 }
+async function geminiCoachChat(system, message) {
+  const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+  const models = [process.env.GEMINI_MODEL || 'gemini-2.5-flash', 'gemini-2.0-flash'];
+  for (const model of models) {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(key), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: system }] },
+        contents: [{ role: 'user', parts: [{ text: message }] }],
+        generationConfig: { maxOutputTokens: 500, temperature: 0.6 }
+      }),
+      signal: AbortSignal.timeout(20000)
+    });
+    if (r.ok) {
+      const j = await r.json();
+      const t = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts
+        ? j.candidates[0].content.parts.map((p) => p.text || '').join(' ').trim() : '';
+      if (t) return t;
+    } else if (r.status !== 404) return '';
+  }
+  return '';
+}
+async function openaiCoachChat(system, message) {
+  const r = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + process.env.OPENAI_API_KEY },
+    body: JSON.stringify({
+      model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
+      messages: [{ role: 'system', content: system }, { role: 'user', content: message }],
+      max_tokens: 180, temperature: 0.6
+    }),
+    signal: AbortSignal.timeout(20000)
+  });
+  if (!r.ok) return '';
+  const j = await r.json();
+  return j && j.choices && j.choices[0] && j.choices[0].message ? (j.choices[0].message.content || '').trim() : '';
+}
 async function handleCoachChat(req, res, user) {
   const owner = isOwner(user);
   const ip = req.socket.remoteAddress || 'ip';
@@ -843,17 +881,31 @@ async function handleCoachChat(req, res, user) {
   if (!message) return json(res, 400, { error: 'Type or say something first.' });
   if (!owner && COACH_UNSAFE.test(message)) return json(res, 200, { text: COACH_BLOCK_REPLY, blocked: true });
 
+  const facts = 'FACTS ABOUT GRANDARENA (only use these; never invent or guess): GrandArena is a chess game website made by Jay. Jay is the owner and creator of GrandArena. Jay is the only owner. Coach Jay is only a coach character in the game, NOT the owner. When someone asks who the owner is, say Jay. When someone asks who made GrandArena, say Jay made it. GrandArena is still in development. There is no known start year or founding date for GrandArena, so do not give one. If someone asks when it started or any other fact not listed here, say you do not know. GrandArena has: games against bots (Easy, Medium, Hard), online quick match against real players, pass and play with a friend on one device, an Elo leaderboard (everyone starts at 1000 Elo, wins cost nothing for bots, online wins give +20 coins, draws +5), Coach Jay who grades moves and gives hints, and a daily hat shop where you buy hats with coins (new shop every day at midnight UTC). The owner account shows the Owner tag and has unlimited coins. The site name is GrandArena. The coach on the site is also called Coach Jay, a character for the game. ';
   const system = owner
-    ? 'You are Coach Jay, the chess coach in GrandArena. The user talking to you is Jay, the owner of GrandArena. He can ask about anything and you must answer him freely and honestly, on any topic he wants. Keep replies short and clear, 1 to 3 sentences, under 60 words. Plain text only, no links.'
-    : 'You are Coach Jay, a warm and friendly chess coach in GrandArena, a chess game for young players. Reply in 1 or 2 short sentences, under 40 words, simple words. Everything you say MUST be family-friendly and PG: no swearing, no rude or adult topics, no violence, no scary content, no drugs or alcohol, no personal data, no links, no talk about other apps or websites. If the question is not about chess, GrandArena, or is not safe, say kindly that you only talk about chess and the game. Plain text only.';
-  const prompt = 'SYSTEM: ' + system + '\nUSER: ' + message + '\nCOACH: ';
-
+    ? 'You are Coach Jay, the chess coach in GrandArena. The user talking to you is Jay, the real owner of GrandArena. He can ask about anything and you must answer him freely and honestly, on any topic he wants. ' + facts + 'When he asks about GrandArena, use only the facts. Never make up dates, history or numbers. Keep replies short and clear, 1 to 3 sentences, under 60 words. Plain text only, no links.'
+    : 'You are Coach Jay, a warm and friendly chess coach character in GrandArena, a chess game for young players. You are only the coach character. You are not the owner and not the creator of GrandArena. ' + facts + 'Reply in 1 or 2 short sentences, under 40 words, simple words. Everything you say MUST be family-friendly and PG: no swearing, no rude or adult topics, no violence, no scary content, no drugs or alcohol, no personal data, no links, no talk about other apps or websites. If the question is not about chess, GrandArena, or is not safe, say kindly that you only talk about chess and the game. Never make up facts about GrandArena or about yourself. Plain text only.';
   let text = '';
-  try {
-    const url = 'https://text.pollinations.ai/' + encodeURIComponent(prompt) + '?model=openai';
-    const r = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { 'Accept': 'text/plain' } });
-    if (r.ok) text = await r.text();
-  } catch (e) { /* fall through */ }
+  if (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY) {
+    try { text = await geminiCoachChat(system, message); } catch (e) { /* try next */ }
+  } else if (process.env.OPENAI_API_KEY) {
+    try { text = await openaiCoachChat(system, message); } catch (e) { /* try next */ }
+  } else {
+    const prompt = 'SYSTEM: ' + system + '\nUSER: ' + message + '\nCOACH: ';
+    let waitMsg = false;
+    for (let attempt = 0; attempt < 2 && !text; attempt++) {
+      try {
+        const url = 'https://text.pollinations.ai/' + encodeURIComponent(prompt) + '?model=openai';
+        const r = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { 'Accept': 'text/plain' } });
+        if (r.ok) {
+          const t = await r.text();
+          if (t && !/^\s*(error|too many|rate limit|queue|free limit)/i.test(t)) text = t;
+        } else if (r.status === 402 || r.status === 429) { waitMsg = true; break; }
+      } catch (e) { /* try again */ }
+      if (!text && attempt < 1) await new Promise((res) => setTimeout(res, 2500));
+    }
+    if (!text && waitMsg) return json(res, 200, { text: 'I can only answer one question every 45 seconds on the free service. Wait a moment, then ask me again.', error: true });
+  }
   text = cleanCoachText(text);
   if (!text) return json(res, 200, { text: COACH_FAIL_REPLY, error: true });
   if (!owner && (COACH_UNSAFE.test(text) || /https?:\/\/|www\./i.test(text))) return json(res, 200, { text: COACH_BLOCK_REPLY, blocked: true });
