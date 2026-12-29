@@ -63,9 +63,22 @@ if (!db.settings || typeof db.settings !== 'object') db.settings = {};
 /* Optional remote storage (Upstash Redis REST). Set UPSTASH_REDIS_REST_URL and
    UPSTASH_REDIS_REST_TOKEN so accounts and logins survive server restarts.
    Render's free disk is wiped on every restart or deploy; remote storage fixes that. */
-const KV_URL = String(process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/+$/, '');
-const KV_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || '';
+/* Read a setting from the environment and clean common copy-paste problems. */
+function envClean(name) {
+  let v = process.env[name];
+  if (typeof v !== 'string') return '';
+  return v.trim().replace(/^["']|["']$/g, '').trim();
+}
+/* Accept the standard Upstash names and a few common spellings. */
+let KV_URL = envClean('UPSTASH_REDIS_REST_URL') || envClean('UPSTASH_REDIS_URL') || envClean('REDIS_REST_URL') || envClean('UPSTASH_URL');
+const KV_TOKEN = envClean('UPSTASH_REDIS_REST_TOKEN') || envClean('UPSTASH_REDIS_TOKEN') || envClean('UPSTASH_TOKEN') || envClean('REDIS_REST_TOKEN');
+if (KV_URL && !/^https?:\/\//i.test(KV_URL)) KV_URL = 'https://' + KV_URL;
+KV_URL = KV_URL.replace(/\/+$/, '');
 const KV_KEY = 'grandarena:db';
+/* Names only (never values) of any database-like env vars, to help the owner debug setup. */
+function kvEnvNames() {
+  return Object.keys(process.env).filter(k => /upstash|redis|kv|database/i.test(k)).sort();
+}
 let kvBusy = false, kvDirty = false, kvLoaded = false, kvRetry = null;
 function kvConfigured() { return !!(KV_URL && KV_TOKEN); }
 async function kvGet() {
@@ -1471,7 +1484,10 @@ const server = http.createServer(async (req, res) => {
       if (m === 'POST' && p === '/api/tts') return handleTTS(req, res);
       if (m === 'GET' && p === '/api/tts/status') return json(res, 200, { available: voiceEngine() !== 'browser', engine: voiceEngine(), cloned: !!db.settings.voiceId });
       if (m === 'GET' && p === '/api/site') return json(res, 200, { announcement: db.settings.announcement || '', event: publicEvent(), season: publicSeason(), pause: pauseState(), music: publicMusic() });
-      if (m === 'GET' && p === '/api/storage') return json(res, 200, { remote: !!(KV_URL && KV_TOKEN), loaded: !!(KV_URL && KV_TOKEN) && kvLoaded, key: KV_KEY, users: db.users.length });
+      if (m === 'GET' && p === '/api/storage') return json(res, 200, {
+        remote: !!(KV_URL && KV_TOKEN), loaded: !!(KV_URL && KV_TOKEN) && kvLoaded, key: KV_KEY, users: db.users.length,
+        hasUrl: !!KV_URL, hasToken: !!KV_TOKEN, envNames: kvEnvNames()
+      });
       if (m === 'GET' && p === '/api/voice/status') return voiceStatus(res);
       if (m === 'POST' && p === '/api/signup') return handleSignup(req, res);
       if (m === 'POST' && p === '/api/login') return handleLogin(req, res);
