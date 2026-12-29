@@ -538,7 +538,8 @@ function handleOnlineResign(res, user, body) {
 /* ------------------------------------------------------------------ */
 /* Live events (owner starts them, everyone sees them at once)         */
 /* ------------------------------------------------------------------ */
-const EVENT_GIFT = 25;
+const EVENT_TYPES = ['meteor', 'storm', 'invasion'];
+const EVENT_LIVE_MS = 120 * 1000;
 const eventTimers = [];
 function clearEventTimers() { while (eventTimers.length) clearTimeout(eventTimers.pop()); }
 function publicEvent() {
@@ -547,10 +548,15 @@ function publicEvent() {
   const now = Date.now();
   if (now >= ev.endsAt) return null;
   return {
-    id: ev.id, title: ev.title, phase: now < ev.startsAt ? 'countdown' : 'live',
-    startsAt: ev.startsAt, endsAt: ev.endsAt,
-    doubleCoins: !!ev.doubleCoins, gift: ev.gift || 0
+    id: ev.id, title: ev.title, type: EVENT_TYPES.includes(ev.type) ? ev.type : 'meteor',
+    phase: now < ev.startsAt ? 'countdown' : 'live',
+    createdAt: ev.createdAt || 0, startsAt: ev.startsAt, endsAt: ev.endsAt, doubleCoins: !!ev.doubleCoins
   };
+}
+/* The season mark stays after the event: the world is changed. */
+function publicSeason() {
+  const s = db.settings.season;
+  return s && s.title ? { title: s.title, type: EVENT_TYPES.includes(s.type) ? s.type : 'meteor' } : null;
 }
 function eventIsLive() {
   const ev = db.settings.event;
@@ -560,18 +566,15 @@ function eventIsLive() {
 }
 function broadcastEvent() {
   const ev = publicEvent();
-  for (const userId of sse.keys()) toUser(userId, 'event', { event: ev });
+  const season = publicSeason();
+  for (const userId of sse.keys()) toUser(userId, 'event', { event: ev, season: season });
 }
-/* Give every player the event gift once, when the event goes live. */
-function grantEventGift() {
+/* The moment the event goes live, the world changes: a new season starts. */
+function eventGoLive() {
   const ev = db.settings.event;
   if (!ev || ev.gifted) return;
   ev.gifted = true;
-  for (const u of db.users) {
-    if (isOwner(u) || u.banned) continue;
-    u.coins = (u.coins || 0) + (ev.gift || 0);
-    toUser(u.id, 'account', selfUser(u));
-  }
+  db.settings.season = { title: ev.title, type: ev.type, at: Date.now() };
   saveDB();
 }
 function stopEvent() {
@@ -588,9 +591,9 @@ function scheduleEvent() {
   const now = Date.now();
   if (now >= ev.endsAt) { delete db.settings.event; saveDB(); return; }
   if (now < ev.startsAt) {
-    eventTimers.push(setTimeout(function () { grantEventGift(); broadcastEvent(); }, ev.startsAt - now));
+    eventTimers.push(setTimeout(function () { eventGoLive(); broadcastEvent(); }, ev.startsAt - now));
   } else if (!ev.gifted) {
-    grantEventGift();
+    eventGoLive();
   }
   eventTimers.push(setTimeout(function () { stopEvent(); }, ev.endsAt - now));
 }
@@ -719,7 +722,7 @@ const CMD_HELP = [
   '/unban <player>                let a player back in',
   '/kick <player>                 log a player out (no ban)',
   '/announce <text>               post a public announcement',
-  '/event <countdown> <live seconds> <title>   start a live event for everyone, e.g. /event 30 120 The Coin Storm',
+  '/event <meteor|storm|invasion> <countdown seconds> <title>   start a big live event, e.g. /event meteor 30 The Meteor',
   '/event stop                    end the live event now',
   '/clear                         take down the announcement',
   '/users                         list players and coins',
@@ -759,31 +762,33 @@ async function handleAdminCommand(req, res, user) {
       db.settings.announcement = ''; saveDB(); broadcastAnnounce();
       out = 'Announcement taken down.';
     } else if (cmd === 'event') {
-      if (!rest || first === 'help' || first === 'status') {
+      if (!rest || first === 'help' || first === 'status' || first === 'list') {
         const p = publicEvent();
-        if (!p) out = 'No event now.\nStart one: /event <countdown seconds> <live seconds> <title>\nExample: /event 30 120 The Coin Storm';
+        const list = 'Event types:\n  meteor    a giant meteor falls from the sky and hits the site\n  storm     the sky turns black and a storm hits with lightning\n  invasion  a giant chess army marches in and takes the board\nUse: /event <type> <countdown seconds> <title>\nExample: /event meteor 30 The Meteor\nThe show is live for 2 minutes after the countdown. During it, the board spins every 8 seconds and online wins pay double coins. The title becomes the new season badge for everyone.';
+        if (!p) out = 'No event now.\n' + list;
         else {
-          out = 'Event "' + p.title + '" is ' + (p.phase === 'countdown' ? 'counting down. Starts in ' + Math.ceil((p.startsAt - Date.now()) / 1000) + ' seconds.' : 'LIVE. Ends in ' + Math.ceil((p.endsAt - Date.now()) / 1000) + ' seconds.');
+          out = 'Event "' + p.title + '" (' + p.type + ') is ' + (p.phase === 'countdown' ? 'counting down. Starts in ' + Math.ceil((p.startsAt - Date.now()) / 1000) + ' seconds.' : 'LIVE. Ends in ' + Math.ceil((p.endsAt - Date.now()) / 1000) + ' seconds.') + '\n' + list;
         }
       } else if (first.toLowerCase() === 'stop') {
         if (!db.settings.event) throw new Error('No event is running.');
         stopEvent();
         out = 'Event stopped.';
       } else {
-        const m = rest.replace(/^start\s+/i, '').match(/^(\d+)\s+(\d+)\s+(.+)$/);
-        if (!m) throw new Error('Use /event <countdown seconds> <live seconds> <title>. Example: /event 30 120 The Coin Storm');
-        const cd = parseInt(m[1], 10), live = parseInt(m[2], 10);
+        const m = rest.replace(/^start\s+/i, '').match(/^(\w+)\s+(\d+)\s+(.+)$/);
+        if (!m) throw new Error('Use /event <type> <countdown seconds> <title>. Types: meteor, storm, invasion. Example: /event meteor 30 The Meteor');
+        const type = m[1].toLowerCase();
+        if (!EVENT_TYPES.includes(type)) throw new Error('Unknown event type: ' + type + '. Use meteor, storm or invasion.');
+        const cd = parseInt(m[2], 10);
         if (cd < 3 || cd > 600) throw new Error('Countdown must be 3 to 600 seconds.');
-        if (live < 10 || live > 3600) throw new Error('Live time must be 10 to 3600 seconds.');
         const title = m[3].replace(/\s+/g, ' ').trim().slice(0, 60);
         const now = Date.now();
         db.settings.event = {
-          id: crypto.randomBytes(4).toString('hex'), title: title,
-          createdAt: now, startsAt: now + cd * 1000, endsAt: now + (cd + live) * 1000,
-          doubleCoins: true, gift: EVENT_GIFT, gifted: false
+          id: crypto.randomBytes(4).toString('hex'), title: title, type: type,
+          createdAt: now, startsAt: now + cd * 1000, endsAt: now + cd * 1000 + EVENT_LIVE_MS,
+          doubleCoins: true, gifted: false
         };
         saveDB(); scheduleEvent(); broadcastEvent();
-        out = 'Event "' + title + '" starts in ' + cd + ' seconds and runs for ' + live + ' seconds.\nEveryone on the site sees the countdown and the live show.\nDuring the event: double coins on online wins, and every player gets ' + EVENT_GIFT + ' coins once.';
+        out = 'Event "' + title + '" (' + type + ') starts in ' + cd + ' seconds.\nEveryone on the site sees the full-screen show, then the board spins and online wins pay double coins for 2 minutes.';
       }
     } else if (cmd === 'coins') {
       const amount = parseInt(tail, 10);
@@ -1204,7 +1209,7 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith('/api/')) {
       if (m === 'POST' && p === '/api/tts') return handleTTS(req, res);
       if (m === 'GET' && p === '/api/tts/status') return json(res, 200, { available: voiceEngine() !== 'browser', engine: voiceEngine(), cloned: !!db.settings.voiceId });
-      if (m === 'GET' && p === '/api/site') return json(res, 200, { announcement: db.settings.announcement || '', event: publicEvent() });
+      if (m === 'GET' && p === '/api/site') return json(res, 200, { announcement: db.settings.announcement || '', event: publicEvent(), season: publicSeason() });
       if (m === 'GET' && p === '/api/storage') return json(res, 200, { remote: !!(KV_URL && KV_TOKEN), key: KV_KEY });
       if (m === 'GET' && p === '/api/voice/status') return voiceStatus(res);
       if (m === 'POST' && p === '/api/signup') return handleSignup(req, res);

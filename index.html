@@ -284,10 +284,26 @@
   .cmd-out:empty { display: none; }
   .ban-text { font-size: 16px; line-height: 1.5; color: #ffd7d7; font-weight: 700; margin: 6px 0 4px; white-space: pre-wrap; }
 
-  /* Live event takeover */
-  #eventOverlay { position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; overflow: hidden; color: #fff; background: linear-gradient(135deg, #14082f, #6d28d9 40%, #db2777 70%, #f59e0b); background-size: 300% 300%; animation: evShift 6s ease-in-out infinite alternate; }
-  #eventOverlay.live { background: linear-gradient(135deg, #0ea5e9, #a21caf 40%, #f43f5e 70%, #facc15); background-size: 300% 300%; }
-  @keyframes evShift { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
+  /* Live event takeover: full-screen show with a scene per event type */
+  #eventOverlay { position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; overflow: hidden; color: #fff; background: #06031a; }
+  #eventOverlay.meteor { background: radial-gradient(circle at 50% 115%, #ff9a00 0%, #b91c1c 24%, #2e1065 52%, #050316 88%); }
+  #eventOverlay.storm { background: linear-gradient(180deg, #04050e 0%, #1e2a5a 45%, #0c4a6e 100%); }
+  #eventOverlay.invasion { background: radial-gradient(circle at 50% 50%, #5b21b6 0%, #1e1b4b 48%, #030014 100%); }
+  #eventOverlay.ev-boom { animation: evBoom .9s ease-out 1; }
+  @keyframes evBoom { 0% { filter: brightness(4); transform: scale(1.06) translate(8px, -6px); } 30% { transform: scale(.98) translate(-10px, 6px); } 55% { transform: scale(1.03) translate(6px, 4px); } 100% { filter: brightness(1); transform: none; } }
+  .ev-scene { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .ev-star { position: absolute; color: #fff; font-size: 18px; opacity: .8; animation: evTwinkle 1.6s ease-in-out infinite alternate; }
+  @keyframes evTwinkle { from { opacity: .2; transform: scale(.8); } to { opacity: 1; transform: scale(1.25); } }
+  .ev-meteor { position: absolute; top: 8%; left: 50%; margin-left: -90px; font-size: 180px; line-height: 1; filter: drop-shadow(0 0 40px #ff9a00) drop-shadow(0 0 90px #ff3d00); transition: transform .25s linear; }
+  .ev-cloud { position: absolute; font-size: clamp(60px, 12vw, 150px); opacity: .85; filter: brightness(.35) drop-shadow(0 0 20px #38bdf8); animation: evDrift 7s ease-in-out infinite alternate; }
+  @keyframes evDrift { from { transform: translateX(-30px); } to { transform: translateX(40px); } }
+  .ev-bolt { position: absolute; font-size: clamp(40px, 8vw, 100px); opacity: 0; filter: drop-shadow(0 0 24px #7dd3fc); animation: evFlashBolt 1.8s linear infinite; }
+  @keyframes evFlashBolt { 0%, 72%, 100% { opacity: 0; } 76%, 82% { opacity: 1; } 88% { opacity: .15; } 92% { opacity: .95; } }
+  .ev-drop { position: absolute; top: -40px; font-size: 16px; opacity: .6; animation: evRain linear infinite; }
+  @keyframes evRain { from { transform: translateY(-40px); } to { transform: translateY(112vh); } }
+  .ev-marcher { position: absolute; left: -25vw; filter: drop-shadow(0 0 18px #c084fc); animation: evMarch 3.5s linear infinite; }
+  @keyframes evMarch { from { transform: translateX(-25vw) scaleX(-1); } to { transform: translateX(125vw) scaleX(-1); } }
+  .ev-banner { position: absolute; font-size: clamp(30px, 6vw, 70px); opacity: .8; animation: evTwinkle 1.4s ease-in-out infinite alternate; }
   .ev-badge { position: relative; z-index: 2; display: inline-block; padding: 6px 16px; border-radius: 999px; background: #ff2d6f; font-weight: 900; letter-spacing: 2px; font-size: 14px; box-shadow: 0 0 24px rgba(255, 45, 111, .8); animation: evPulse 1.2s ease-in-out infinite; }
   .ev-title { position: relative; z-index: 2; font-size: clamp(28px, 7vw, 68px); font-weight: 900; margin: 14px 0 6px; text-shadow: 0 6px 30px rgba(0, 0, 0, .55); line-height: 1.05; max-width: 900px; }
   .ev-count { position: relative; z-index: 2; font-size: clamp(60px, 20vw, 190px); font-weight: 900; line-height: 1; text-shadow: 0 0 40px rgba(255, 255, 255, .55), 0 10px 40px rgba(0, 0, 0, .5); animation: evPulse 1s ease-in-out infinite; }
@@ -296,9 +312,12 @@
   .ev-confetti { position: absolute; top: -40px; pointer-events: none; opacity: .95; animation-name: evFall; animation-timing-function: linear; animation-iteration-count: infinite; }
   @keyframes evFall { from { transform: translateY(-40px) rotate(0deg); } to { transform: translateY(112vh) rotate(360deg); } }
   @keyframes evPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
-  body.event-live .board-wrap { box-shadow: 0 0 0 3px #ffd166, 0 0 44px rgba(255, 209, 102, .85); }
+  .season-badge { display: inline-block; padding: 5px 12px; border-radius: 999px; background: linear-gradient(135deg, #ffe259, #ffa751); color: #2a1400; font-weight: 800; font-size: 12px; box-shadow: 0 4px 16px rgba(255, 170, 60, .4); max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.event-meteor .board-wrap, body.evtype-meteor .board-wrap { box-shadow: 0 0 0 3px #ff7b00, 0 0 48px rgba(255, 100, 0, .85); }
+  body.event-storm .board-wrap, body.evtype-storm .board-wrap { box-shadow: 0 0 0 3px #38bdf8, 0 0 48px rgba(56, 189, 248, .85); }
+  body.event-invasion .board-wrap, body.evtype-invasion .board-wrap { box-shadow: 0 0 0 3px #c084fc, 0 0 48px rgba(192, 132, 252, .85); }
   body.event-live .status { background: linear-gradient(135deg, #ffd166, #ff9a3d); color: #2a1400; border-color: #ffd166; }
-  @media (prefers-reduced-motion: reduce) { #eventOverlay, .ev-badge, .ev-count { animation: none; } .ev-confetti { display: none; } }
+  @media (prefers-reduced-motion: reduce) { #eventOverlay, .ev-badge, .ev-count, .ev-meteor, .ev-cloud, .ev-marcher, .ev-bolt, .ev-drop { animation: none; } .ev-confetti { display: none; } }
 
   footer { position: relative; z-index: 2; text-align: center; color: #9d8bd6; font-size: 12px; padding: 0 20px 26px; }
 
@@ -337,6 +356,7 @@
       <button id="tabShop" type="button">&#128717;&#65039; Shop</button>
       <button id="tabAdmin" class="hidden" type="button">&#128737; Admin</button>
     </nav>
+    <span id="seasonBadge" class="season-badge hidden" title="The world changed by the last live event"></span>
     <div id="accountBox" class="account-box"></div>
   </header>
 
@@ -347,6 +367,7 @@
   </div>
 
   <div id="eventOverlay" class="hidden" role="dialog" aria-live="assertive" aria-label="Live event">
+    <div id="evScene" class="ev-scene"></div>
     <div id="evBadge" class="ev-badge">GET READY</div>
     <div id="evTitle" class="ev-title"></div>
     <div id="evCount" class="ev-count"></div>
@@ -478,7 +499,7 @@
           <button id="cmdRun" class="btn btn-primary" type="button">Run</button>
         </div>
         <pre id="cmdOut" class="cmd-out"></pre>
-        <div class="lb-note">Type <b>/help</b> to see all commands. Examples: <b>/coins Bob 100</b>, <b>/coins all 50</b>, <b>/elo Bob 1200</b>, <b>/rename Bob Bobby</b>, <b>/ban Bob rude name</b>, <b>/unban Bob</b>, <b>/kick Bob</b>, <b>/announce Hello!</b>, <b>/clear</b>, <b>/users</b>. Live event: <b>/event 30 120 The Coin Storm</b> starts a countdown for 30 seconds, then the event is live for 120 seconds. Everyone sees a full-screen countdown and confetti. During the event, online wins pay double coins and every player gets 25 coins once. Stop it with <b>/event stop</b>.</div>
+        <div class="lb-note">Type <b>/help</b> to see all commands. Examples: <b>/coins Bob 100</b>, <b>/coins all 50</b>, <b>/elo Bob 1200</b>, <b>/rename Bob Bobby</b>, <b>/ban Bob rude name</b>, <b>/unban Bob</b>, <b>/kick Bob</b>, <b>/announce Hello!</b>, <b>/clear</b>, <b>/users</b>. Live events: <b>/event meteor 30 The Meteor</b>, <b>/event storm 30 The Storm</b> or <b>/event invasion 30 The Invasion</b>. Everyone sees a full-screen show, then the board spins and online wins pay double coins for 2 minutes. The event title stays as a season badge for everyone. Stop it with <b>/event stop</b>.</div>
         <div class="card-title" style="margin-top:18px"><span>&#9993; Ban email (Brevo)</span></div>
         <div class="admin-row">
           <input id="mailKeyInput" class="name-input" type="password" maxlength="200" placeholder="Brevo API key" autocomplete="off">
@@ -617,7 +638,7 @@
     const tabAdmin = $('tabAdmin'), viewAdmin = $('viewAdmin'), announceBarEl = $('announceBar'), announceTextEl = $('announceText');
     const announceInputEl = $('announceInput'), announceSendEl = $('announceSend'), announceClearEl = $('announceClear'), adminUsersEl = $('adminUsers');
     const announceHideEl = $('announceHide'), boardGateEl = $('boardGate'), gateSignupEl = $('gateSignup'), gateLoginEl = $('gateLogin');
-    const evOverlay = $('eventOverlay'), evBadge = $('evBadge'), evTitle = $('evTitle'), evCount = $('evCount'), evSub = $('evSub'), evCloseBtn = $('evClose');
+    const evOverlay = $('eventOverlay'), evBadge = $('evBadge'), evTitle = $('evTitle'), evCount = $('evCount'), evSub = $('evSub'), evCloseBtn = $('evClose'), evScene = $('evScene'), seasonBadge = $('seasonBadge');
     const cmdInputEl = $('cmdInput'), cmdRunEl = $('cmdRun'), cmdOutEl = $('cmdOut');
     const banReasonInputEl = $('banReasonInput');
     const mailKeyEl = $('mailKeyInput'), mailFromEl = $('mailFromInput'), mailSaveEl = $('mailSave'), mailStatusEl = $('mailStatus');
@@ -1607,7 +1628,7 @@
         try { setAnnouncement(JSON.parse(e.data).text || ''); } catch (err) { /* ignore */ }
       });
       es.addEventListener('event', function (e) {
-        try { const d = JSON.parse(e.data); setEvent(d && d.event); } catch (err) { /* ignore */ }
+        try { const d = JSON.parse(e.data); setEvent(d && d.event); setSeason((d && d.season) || null); } catch (err) { /* ignore */ }
       });
       es.addEventListener('banned', function (e) {
         let reason = '';
@@ -2057,13 +2078,76 @@
         announceBarEl.classList.add('hidden');
       }
     }
-    /* Live event show: full screen countdown, then a live moment. */
-    let currentEvent = null, eventTimer = null, eventHiddenId = null;
+    /* Live event show: full screen scene during the countdown, then a live moment. */
+    let currentEvent = null, eventTimer = null, eventHiddenId = null, eventLastFlip = 0, eventBoomDone = '', currentSeason = null;
+    const EVENT_TYPES = ['meteor', 'storm', 'invasion'];
     function hideEventOverlay() {
       evOverlay.classList.add('hidden');
-      evOverlay.classList.remove('live');
+      evOverlay.classList.remove('live', 'ev-boom', 'meteor', 'storm', 'invasion');
       evOverlay.querySelectorAll('.ev-confetti').forEach(function (n) { n.remove(); });
+      evScene.innerHTML = '';
       evOverlay.dataset.confettiId = '';
+      evOverlay.dataset.evId = '';
+    }
+    function setSeason(s) {
+      const t = s && s.title ? String(s.title) : '';
+      currentSeason = s || null;
+      document.body.classList.remove('evtype-meteor', 'evtype-storm', 'evtype-invasion');
+      if (!t) { seasonBadge.classList.add('hidden'); return; }
+      const type = EVENT_TYPES.indexOf(s.type) >= 0 ? s.type : 'meteor';
+      seasonBadge.textContent = '\u26A1 ' + t;
+      seasonBadge.classList.remove('hidden');
+      document.body.classList.add('evtype-' + type);
+    }
+    function buildEventScene(type) {
+      evScene.innerHTML = '';
+      let i, el;
+      if (type === 'meteor') {
+        for (i = 0; i < 12; i++) {
+          el = document.createElement('span'); el.className = 'ev-star'; el.textContent = '\u2726';
+          el.style.left = Math.round(Math.random() * 96) + '%'; el.style.top = Math.round(Math.random() * 62) + '%';
+          el.style.animationDelay = (-Math.random() * 3).toFixed(2) + 's';
+          evScene.appendChild(el);
+        }
+        el = document.createElement('div'); el.className = 'ev-meteor'; el.textContent = '\u2604\uFE0F';
+        evScene.appendChild(el);
+      } else if (type === 'storm') {
+        for (i = 0; i < 7; i++) {
+          el = document.createElement('div'); el.className = 'ev-cloud'; el.textContent = '\u2601\uFE0F';
+          el.style.left = (-8 + i * 15) + '%'; el.style.top = (3 + (i % 3) * 10) + '%';
+          el.style.animationDelay = (-i * 0.7).toFixed(2) + 's';
+          evScene.appendChild(el);
+        }
+        for (i = 0; i < 6; i++) {
+          el = document.createElement('span'); el.className = 'ev-bolt'; el.textContent = '\u26A1';
+          el.style.left = (8 + i * 15) + '%'; el.style.top = (16 + (i % 2) * 16) + '%';
+          el.style.animationDelay = (i * 0.45).toFixed(2) + 's';
+          evScene.appendChild(el);
+        }
+        for (i = 0; i < 24; i++) {
+          el = document.createElement('span'); el.className = 'ev-drop'; el.textContent = '\uD83D\uDCA7';
+          el.style.left = Math.round(Math.random() * 98) + '%';
+          el.style.animationDuration = (0.8 + Math.random() * 0.8).toFixed(2) + 's';
+          el.style.animationDelay = (-Math.random() * 1.5).toFixed(2) + 's';
+          evScene.appendChild(el);
+        }
+      } else {
+        const set = ['\u265F\uFE0F', '\u265E', '\u265C', '\u265B', '\u265A', '\u265D', '\u265F\uFE0F', '\u265E'];
+        for (i = 0; i < set.length; i++) {
+          el = document.createElement('div'); el.className = 'ev-marcher'; el.textContent = set[i];
+          el.style.bottom = (2 + (i % 2) * 10) + '%';
+          el.style.fontSize = (44 + (i % 3) * 28) + 'px';
+          el.style.animationDelay = (-i * 0.6).toFixed(2) + 's';
+          el.style.animationDuration = (3.2 + (i % 3) * 0.9).toFixed(2) + 's';
+          evScene.appendChild(el);
+        }
+        for (i = 0; i < 6; i++) {
+          el = document.createElement('span'); el.className = 'ev-banner'; el.textContent = '\u2694\uFE0F';
+          el.style.left = Math.round(Math.random() * 90) + '%'; el.style.top = Math.round(Math.random() * 60) + '%';
+          el.style.animationDelay = (-Math.random() * 2).toFixed(2) + 's';
+          evScene.appendChild(el);
+        }
+      }
     }
     function spawnEventConfetti() {
       evOverlay.querySelectorAll('.ev-confetti').forEach(function (n) { n.remove(); });
@@ -2084,28 +2168,48 @@
       if (!ev) { hideEventOverlay(); return; }
       const now = Date.now();
       const live = now >= ev.startsAt;
+      const type = EVENT_TYPES.indexOf(ev.type) >= 0 ? ev.type : 'meteor';
+      if (evOverlay.dataset.evId !== ev.id + type) { evOverlay.dataset.evId = ev.id + type; buildEventScene(type); }
       document.body.classList.toggle('event-live', live);
+      document.body.classList.toggle('event-meteor', live && type === 'meteor');
+      document.body.classList.toggle('event-storm', live && type === 'storm');
+      document.body.classList.toggle('event-invasion', live && type === 'invasion');
       if (eventHiddenId === ev.id) { hideEventOverlay(); return; }
       evOverlay.classList.remove('hidden');
       evOverlay.classList.toggle('live', live);
+      EVENT_TYPES.forEach(function (t) { evOverlay.classList.toggle(t, t === type); });
       evTitle.textContent = ev.title;
       if (!live) {
+        const total = Math.max(1, ev.startsAt - (ev.createdAt || now - 1000));
         const left = Math.max(1, Math.ceil((ev.startsAt - now) / 1000));
-        evBadge.textContent = 'GET READY';
+        const prog = Math.min(1, Math.max(0, (now - (ev.createdAt || now - 1000)) / total));
+        evBadge.textContent = type === 'meteor' ? 'THE SKY IS FALLING' : type === 'storm' ? 'A STORM IS COMING' : 'THE ARMY IS COMING';
         evCount.textContent = String(left);
         evSub.textContent = 'A live event starts in ' + left + ' second' + (left === 1 ? '' : 's') + '. Stay on the site!';
+        const meteor = evScene.querySelector('.ev-meteor');
+        if (meteor) meteor.style.transform = 'scale(' + (0.25 + prog * 2.6).toFixed(3) + ') rotate(' + Math.round(-12 + prog * 18) + 'deg)';
       } else {
         evBadge.textContent = 'LIVE NOW';
         evCount.textContent = 'LIVE';
-        evSub.textContent = 'Double coins on online wins while the event is live!' + (ev.gift ? ' Every player gets ' + ev.gift + ' coins!' : '');
-        if (evOverlay.dataset.confettiId !== ev.id) { evOverlay.dataset.confettiId = ev.id; spawnEventConfetti(); }
+        evSub.textContent = (type === 'meteor' ? 'The meteor hit! The world is changed.' : type === 'storm' ? 'The storm hit! The world is changed.' : 'The chess army took the board! The world is changed.') + ' Online wins pay double coins for 2 minutes. The board spins!';
+        if (eventBoomDone !== ev.id) {
+          eventBoomDone = ev.id;
+          if (type !== 'storm') evOverlay.classList.add('ev-boom');
+          spawnEventConfetti();
+          setTimeout(function () { evOverlay.classList.remove('ev-boom'); }, 900);
+        }
+        if (now - eventLastFlip > 8000) {
+          eventLastFlip = now;
+          flipped = !flipped;
+          render();
+        }
       }
     }
     function setEvent(ev) {
       currentEvent = ev || null;
       if (eventTimer) { clearInterval(eventTimer); eventTimer = null; }
       if (!currentEvent) {
-        document.body.classList.remove('event-live');
+        document.body.classList.remove('event-live', 'event-meteor', 'event-storm', 'event-invasion');
         hideEventOverlay();
         return;
       }
@@ -2114,7 +2218,7 @@
         if (!cur) { clearInterval(eventTimer); eventTimer = null; return; }
         if (Date.now() >= cur.endsAt) {
           clearInterval(eventTimer); eventTimer = null; currentEvent = null;
-          document.body.classList.remove('event-live');
+          document.body.classList.remove('event-live', 'event-meteor', 'event-storm', 'event-invasion');
           hideEventOverlay();
           return;
         }
@@ -2428,7 +2532,7 @@
         if (vr) vr.classList.add('hidden');
       } else ttsMode = 'browser';
     }).catch(function () { ttsMode = 'browser'; });
-    fetch('/api/site').then(r => r.json()).then(function (j) { setAnnouncement((j && j.announcement) || ''); setEvent((j && j.event) || null); }).catch(function () { /* ignore */ });
+    fetch('/api/site').then(r => r.json()).then(function (j) { setAnnouncement((j && j.announcement) || ''); setSeason((j && j.season) || null); setEvent((j && j.event) || null); }).catch(function () { /* ignore */ });
     try {
       const banMsg = localStorage.getItem('ga_ban_msg');
       if (banMsg !== null) { localStorage.removeItem('ga_ban_msg'); showBanNotice(banMsg); }
