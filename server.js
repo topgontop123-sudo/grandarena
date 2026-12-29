@@ -710,18 +710,63 @@ function handleAdminUsers(res, user) {
   json(res, 200, { users: list });
 }
 /* ------------------------------------------------------------------ */
-/* Email (Brevo). Set BREVO_API_KEY + MAIL_FROM in env or in Admin.    */
+/* Email (Brevo or Mailjet). Set the keys in env or in Admin.          */
+/* Mailjet is a free option that needs no phone number.                */
 /* ------------------------------------------------------------------ */
+function mailProvider() {
+  const p = db.settings.mailProvider;
+  if (p === 'mailjet' || p === 'brevo') return p;
+  if (db.settings.mailSecret || process.env.MAILJET_SECRET_KEY) return 'mailjet';
+  if (db.settings.mailKey || process.env.BREVO_API_KEY) return 'brevo';
+  return process.env.MAILJET_API_KEY ? 'mailjet' : 'brevo';
+}
 function mailConfig() {
+  const provider = mailProvider();
   return {
-    key: db.settings.mailKey || process.env.BREVO_API_KEY || '',
+    provider: provider,
+    key: db.settings.mailKey || (provider === 'mailjet' ? (process.env.MAILJET_API_KEY || '') : (process.env.BREVO_API_KEY || '')),
+    secret: db.settings.mailSecret || process.env.MAILJET_SECRET_KEY || '',
     from: db.settings.mailFrom || process.env.MAIL_FROM || ''
   };
 }
 async function sendEmail(to, subject, text) {
   const cfg = mailConfig();
-  if (!cfg.key || !cfg.from) return { sent: false, error: 'Email is not set up yet. Add a Brevo key and sender email in the Admin tab.' };
+  if (cfg.provider === 'mailjet' && (!cfg.key || !cfg.secret || !cfg.from)) {
+    return { sent: false, error: 'Email is not set up yet. Add your Mailjet API key, secret key and sender email in the Admin tab.' };
+  }
+  if (cfg.provider !== 'mailjet' && (!cfg.key || !cfg.from)) {
+    return { sent: false, error: 'Email is not set up yet. Add a Brevo key and sender email in the Admin tab.' };
+  }
   try {
+    if (cfg.provider === 'mailjet') {
+      const r = await fetch('https://api.mailjet.com/v3.1/send', {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Basic ' + Buffer.from(cfg.key + ':' + cfg.secret).toString('base64'),
+          'Content-Type': 'application/json', 'Accept': 'application/json'
+        },
+        body: JSON.stringify({
+          Messages: [{
+            From: { Email: cfg.from, Name: 'GrandArena' },
+            To: [{ Email: String(to) }],
+            Subject: subject,
+            TextPart: text
+          }]
+        })
+      });
+      let j = {};
+      try { j = await r.json(); } catch (e) { /* not json */ }
+      const m = j && Array.isArray(j.Messages) ? j.Messages[0] : null;
+      const ok = r.ok && m && m.Status === 'success';
+      if (!ok) {
+        let msg = 'Email service error ' + r.status;
+        if (m && m.Errors && m.Errors[0] && m.Errors[0].ErrorMessage) msg = String(m.Errors[0].ErrorMessage).slice(0, 200);
+        else if (j && j.ErrorMessage) msg = String(j.ErrorMessage).slice(0, 200);
+        if (/sender/i.test(msg)) msg += ' Check that the sender email is a validated sender in your Mailjet account.';
+        return { sent: false, error: msg };
+      }
+      return { sent: true };
+    }
     const r = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
       headers: { 'api-key': cfg.key, 'Content-Type': 'application/json', 'Accept': 'application/json' },
@@ -988,22 +1033,34 @@ async function handleAdminCommand(req, res, user) {
 function mailStatus(res, user) {
   if (!isOwner(user)) return json(res, 403, { error: 'Only the owner can change email settings.' });
   const cfg = mailConfig();
-  json(res, 200, { from: db.settings.mailFrom || '', hasKey: !!cfg.key, savedKey: !!db.settings.mailKey });
+  json(res, 200, {
+    provider: cfg.provider, from: db.settings.mailFrom || '',
+    hasKey: !!cfg.key, hasSecret: !!cfg.secret,
+    savedKey: !!db.settings.mailKey, savedSecret: !!db.settings.mailSecret
+  });
 }
 async function handleAdminMailSave(req, res, user) {
   if (!isOwner(user)) return json(res, 403, { error: 'Only the owner can change email settings.' });
   const body = await readBody(req);
+  const provider = String(body.provider || '').trim().toLowerCase();
+  if (provider === 'brevo' || provider === 'mailjet') db.settings.mailProvider = provider;
   const key = String(body.key || '').trim();
+  const secret = String(body.secret || '').trim();
   const from = String(body.from || '').trim().toLowerCase();
-  if (body.clearKey) delete db.settings.mailKey;
+  if (body.clearKey) { delete db.settings.mailKey; delete db.settings.mailSecret; }
   if (key) db.settings.mailKey = key.slice(0, 200);
+  if (secret) db.settings.mailSecret = secret.slice(0, 200);
   if (from) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from)) return json(res, 400, { error: 'Enter a valid sender email.' });
     db.settings.mailFrom = from;
   }
   saveDB();
   const cfg = mailConfig();
-  json(res, 200, { ok: true, from: db.settings.mailFrom || '', hasKey: !!cfg.key, savedKey: !!db.settings.mailKey });
+  json(res, 200, {
+    ok: true, provider: cfg.provider, from: db.settings.mailFrom || '',
+    hasKey: !!cfg.key, hasSecret: !!cfg.secret,
+    savedKey: !!db.settings.mailKey, savedSecret: !!db.settings.mailSecret
+  });
 }
 
 /* ------------------------------------------------------------------ */
