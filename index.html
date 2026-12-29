@@ -2277,6 +2277,7 @@
       setTimeout(loadVoices, 400);
       setTimeout(loadVoices, 1200);
     }
+    if (coachAskMic && !(window.SpeechRecognition || window.webkitSpeechRecognition)) coachAskMic.classList.add('hidden');
     applyCoachClass();
     renderAccount();
     applyAuthMode();
