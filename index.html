@@ -1,0 +1,1888 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GrandArena — Chess with Coach Jay</title>
+<style>
+  :root {
+    --board: min(86vw, 540px, 68vh);
+    --ink: #f5f0ff;
+    --muted: #c9baf5;
+    --glass: rgba(255, 255, 255, .08);
+    --glass-border: rgba(255, 255, 255, .16);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: var(--ink);
+    background: linear-gradient(140deg, #14082f 0%, #2a0f5c 32%, #141a66 62%, #0b3a52 100%);
+    background-attachment: fixed;
+    overflow-x: hidden;
+  }
+  .hidden { display: none !important; }
+  .glow { position: fixed; z-index: 0; border-radius: 50%; filter: blur(70px); opacity: .5; pointer-events: none; animation: drift 14s ease-in-out infinite alternate; }
+  .glow.g1 { width: 380px; height: 380px; left: -120px; top: -80px; background: #ff3d8f; }
+  .glow.g2 { width: 420px; height: 420px; right: -140px; top: 20%; background: #7c3aed; animation-delay: -5s; }
+  .glow.g3 { width: 340px; height: 340px; left: 25%; bottom: -150px; background: #17b8d8; animation-delay: -9s; }
+  @keyframes drift { from { transform: translate(0, 0) scale(1); } to { transform: translate(30px, 24px) scale(1.12); } }
+
+  header { position: relative; z-index: 2; max-width: 1140px; margin: 0 auto; padding: 16px 20px 6px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-mark { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 27px; color: #1c0b3a; background: linear-gradient(135deg, #ff4d8d, #ffb347); box-shadow: 0 8px 24px rgba(255, 77, 141, .45); transform: rotate(-6deg); }
+  h1 { margin: 0; font-size: 25px; font-weight: 800; letter-spacing: .5px; background: linear-gradient(90deg, #ffe259, #ffa751, #ff5f9e, #7bf1ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .tag { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  nav.tabs { display: flex; gap: 6px; background: rgba(15, 8, 40, .5); border: 1px solid var(--glass-border); border-radius: 14px; padding: 4px; }
+  nav.tabs button { border: none; background: transparent; color: #d9cdf8; font: inherit; font-weight: 700; font-size: 14px; padding: 9px 15px; border-radius: 10px; cursor: pointer; transition: .15s; }
+  nav.tabs button.active { background: linear-gradient(135deg, #7bf1ff, #7c5cff); color: #140a35; box-shadow: 0 4px 14px rgba(123, 241, 255, .4); }
+
+  .owner { display: inline-flex; align-items: center; gap: 4px; background: linear-gradient(135deg, #ffd166, #ff9a3d); color: #2a0e00; font-weight: 800; font-size: 10px; letter-spacing: .8px; padding: 3px 9px; border-radius: 999px; text-transform: uppercase; box-shadow: 0 4px 12px rgba(255, 180, 60, .4); white-space: nowrap; }
+
+  .account-box { min-height: 40px; display: flex; align-items: center; }
+  .acct-box { display: flex; align-items: center; gap: 8px; }
+  .acct { display: flex; align-items: center; gap: 8px; background: rgba(255, 255, 255, .08); border: 1px solid var(--glass-border); border-radius: 999px; padding: 4px 12px 4px 5px; }
+  .acct-av { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #1c0b3a; background: linear-gradient(135deg, #7bf1ff, #ffb347); font-size: 15px; }
+  .acct-name { font-weight: 800; font-size: 14px; }
+  .elo-pill { font-size: 11px; font-weight: 800; background: rgba(123, 241, 255, .16); color: #7bf1ff; border: 1px solid rgba(123, 241, 255, .35); padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+
+  main { position: relative; z-index: 2; max-width: 1140px; margin: 0 auto; padding: 10px 20px 40px; }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  .play-grid { display: flex; gap: 22px; align-items: flex-start; justify-content: center; flex-wrap: wrap; }
+  .board-col { flex: 0 0 auto; display: flex; flex-direction: column; gap: 10px; }
+
+  .status { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 14px; background: var(--glass); border: 1px solid var(--glass-border); font-weight: 600; backdrop-filter: blur(8px); min-height: 44px; }
+  .turn-dot { width: 14px; height: 14px; border-radius: 50%; flex: none; }
+  .turn-dot.white { background: #fffdf6; box-shadow: 0 0 10px #fff; }
+  .turn-dot.black { background: #221243; border: 2px solid #d7c7ff; box-shadow: 0 0 10px #9f7bff; }
+
+  .board-area { display: flex; gap: 10px; align-items: stretch; }
+  .eval-bar { position: relative; width: 14px; border-radius: 8px; overflow: hidden; background: #1d1240; border: 1px solid rgba(255, 255, 255, .22); flex: none; }
+  .eval-white { position: absolute; left: 0; right: 0; bottom: 0; height: 50%; background: linear-gradient(#fffdf6, #efe1ff); transition: height .35s ease; }
+  .eval-mid { position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: rgba(107, 47, 214, .6); }
+  .board-wrap { position: relative; border-radius: 18px; }
+  .board { display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); width: var(--board); height: var(--board); border-radius: 18px; overflow: hidden; box-shadow: 0 0 0 6px rgba(255, 255, 255, .10), 0 20px 55px rgba(0, 0, 0, .55); }
+  .sq { position: relative; display: flex; align-items: center; justify-content: center; cursor: pointer; user-select: none; }
+  .sq.light { background: #fbe6c2; }
+  .sq.dark { background: #6b2fd6; }
+  .sq.light:hover { background: #ffeecf; }
+  .sq.dark:hover { background: #7a3fe6; }
+  .sq.last { box-shadow: inset 0 0 0 100vmax rgba(255, 209, 63, .42); }
+  .sq.check { box-shadow: inset 0 0 0 100vmax rgba(255, 59, 92, .62); }
+  .sq.sel { outline: 4px solid #22d3ee; outline-offset: -4px; z-index: 5; }
+  .sq.hint { outline: 4px dashed #34d399; outline-offset: -4px; z-index: 5; }
+
+  .coord { position: absolute; font-size: calc(var(--board) / 44); font-weight: 800; opacity: .75; z-index: 4; pointer-events: none; }
+  .coord.rank { top: 4%; left: 6%; }
+  .coord.file { bottom: 2%; right: 7%; }
+  .sq.light .coord { color: #5b21b6; }
+  .sq.dark .coord { color: #ffe9c4; }
+
+  .dot { position: absolute; z-index: 3; width: 26%; height: 26%; border-radius: 50%; background: rgba(31, 17, 68, .35); box-shadow: 0 0 0 2px rgba(255, 255, 255, .25); pointer-events: none; }
+  .dot.cap { width: 84%; height: 84%; background: transparent; box-shadow: inset 0 0 0 6px rgba(255, 190, 11, .92); }
+
+  .piece { position: relative; z-index: 2; line-height: 1; pointer-events: none; font-size: calc(var(--board) / 8 * 0.86); font-family: "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", sans-serif; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, .38)); }
+  .piece.white { color: #fffdf8; -webkit-text-stroke: 1.6px #2c1a66; }
+  .piece.black { color: #1d1240; -webkit-text-stroke: 1px rgba(255, 255, 255, .12); }
+
+  .promo { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(12, 6, 34, .72); backdrop-filter: blur(4px); border-radius: 18px; }
+  .promo-box { background: linear-gradient(160deg, #3a1a86, #1c0f4a); border: 1px solid rgba(255, 255, 255, .22); padding: 16px 18px; border-radius: 18px; display: flex; gap: 10px; align-items: center; box-shadow: 0 20px 50px rgba(0, 0, 0, .55); flex-wrap: wrap; justify-content: center; }
+  .promo-label { width: 100%; text-align: center; font-weight: 700; color: #e9defc; }
+  .promo-btn { width: 62px; height: 62px; border-radius: 14px; border: none; cursor: pointer; font-size: 40px; line-height: 1; display: grid; place-items: center; background: linear-gradient(135deg, #fbe6c2, #ffd59e); font-family: "Segoe UI Symbol", "Apple Symbols", sans-serif; }
+  .promo-btn.white { color: #fffdf8; -webkit-text-stroke: 1.6px #2c1a66; }
+  .promo-btn.black { color: #1d1240; }
+  .promo-btn:hover { filter: brightness(1.08); transform: translateY(-2px); }
+
+  .captured-bar { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: #d6caf7; padding: 2px 6px; }
+  .captured-bar b { color: #fff; font-weight: 700; }
+  .cap-glyphs { font-size: 21px; letter-spacing: 1px; color: #ffd166; }
+
+  aside.panel { flex: 1 1 320px; max-width: 400px; min-width: 300px; display: flex; flex-direction: column; gap: 14px; }
+  .card { background: var(--glass); border: 1px solid var(--glass-border); border-radius: 20px; padding: 16px; backdrop-filter: blur(12px); box-shadow: 0 12px 34px rgba(0, 0, 0, .28); }
+  .card-title { font-size: 12px; text-transform: uppercase; letter-spacing: 1.3px; color: #b9a8ee; font-weight: 800; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+
+  /* Coach */
+  .coach-top { display: flex; gap: 14px; align-items: center; }
+  .avatar-frame { position: relative; width: 122px; height: 170px; flex: none; border-radius: 20px; overflow: hidden; box-shadow: 0 0 0 3px rgba(255, 255, 255, .22), 0 0 28px rgba(255, 79, 160, .55); animation: bob 5s ease-in-out infinite; background: #1b0d38; transition: box-shadow .2s ease; }
+  .avatar-frame.talking { box-shadow: 0 0 0 3px rgba(255, 255, 255, .38), 0 0 44px rgba(255, 79, 160, .95); }
+  .avatar-frame .coach-photo { width: 100%; height: 100%; object-fit: cover; object-position: 50% 55%; display: block; filter: brightness(1.03) contrast(1.04) saturate(1.05); transition: transform .35s ease, filter .35s ease; }
+  .avatar-frame::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20, 8, 45, 0) 55%, rgba(16, 7, 38, .72) 100%); pointer-events: none; z-index: 4; }
+  .avatar-frame.mood-happy .coach-photo { filter: brightness(1.14) contrast(1.04) saturate(1.14); transform: scale(1.05) rotate(1.5deg); }
+  .avatar-frame.mood-wow .coach-photo { filter: brightness(.95) contrast(1.1) saturate(.95); transform: scale(1.06) translateY(-2px); animation: photoShake .4s ease; }
+  .avatar-frame.mood-think .coach-photo { filter: brightness(.98) contrast(1.05) saturate(.95); transform: scale(1.04) rotate(-2deg); }
+  @keyframes photoShake { 25% { transform: scale(1.06) translateX(-3px); } 75% { transform: scale(1.06) translateX(3px); } }
+  @keyframes bob { 50% { transform: translateY(-4px) rotate(-1deg); } }
+  .fx-lid { position: absolute; z-index: 6; width: 11%; height: 2.6%; border-radius: 50%; background: rgba(26, 10, 28, .92); transform: translate(-50%, -50%); opacity: 0; pointer-events: none; animation: blinkLid 4.8s infinite; filter: blur(.4px); }
+  .fx-lid-l { left: 37.8%; top: 54.2%; }
+  .fx-lid-r { left: 63.8%; top: 54.2%; }
+  @keyframes blinkLid { 0%, 91%, 100% { opacity: 0; } 94%, 95.5% { opacity: .9; } }
+  .fx-mouth { position: absolute; z-index: 6; left: 50.7%; top: 78.5%; width: 20%; height: 4.2%; border-radius: 50%; background: rgba(34, 6, 26, .96); box-shadow: 0 0 0 1.5px rgba(255, 140, 190, .45); opacity: 0; pointer-events: none; transform: translate(-50%, -50%); }
+  .avatar-frame.talking .fx-mouth { opacity: 1; animation: talkMouth .17s infinite alternate ease-in-out; }
+  .avatar-frame.talking .fx-lid { animation: none; opacity: 0; }
+  @keyframes talkMouth { from { transform: translate(-50%, -50%) scaleY(.45); } to { transform: translate(-50%, -50%) scaleY(3.4); } }
+  .avatar-frame.talking { box-shadow: 0 0 0 3px rgba(255, 255, 255, .5), 0 0 46px rgba(255, 79, 160, 1); }
+  .talk-bars { position: absolute; z-index: 7; left: 50%; bottom: 9px; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 3px; height: 18px; opacity: 0; transition: opacity .15s ease; pointer-events: none; }
+  .avatar-frame.talking .talk-bars { opacity: 1; }
+  .talk-bars i { display: block; width: 4px; height: 100%; background: #ffd166; border-radius: 2px; box-shadow: 0 0 8px rgba(255, 209, 102, .85); transform-origin: bottom; transform: scaleY(.3); }
+  .avatar-frame.talking .talk-bars i { animation: barBounce .42s infinite ease-in-out alternate; }
+  .avatar-frame.talking .talk-bars i:nth-child(2) { animation-delay: .1s; }
+  .avatar-frame.talking .talk-bars i:nth-child(3) { animation-delay: .2s; }
+  .avatar-frame.talking .talk-bars i:nth-child(4) { animation-delay: .05s; }
+  @keyframes barBounce { from { transform: scaleY(.3); } to { transform: scaleY(1); } }
+
+  .coach-name { font-weight: 800; font-size: 19px; color: #fff; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .coach-sub { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.45; }
+
+  .coach-feed { margin-top: 12px; max-height: 156px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
+  .coach-feed::-webkit-scrollbar { width: 6px; }
+  .coach-feed::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .25); border-radius: 6px; }
+  .coach-msg { font-size: 14px; line-height: 1.42; color: #fdf7ff; background: linear-gradient(135deg, rgba(123, 241, 255, .14), rgba(255, 95, 158, .16)); border: 1px solid rgba(255, 255, 255, .16); border-radius: 14px 14px 14px 4px; padding: 9px 11px; }
+  .coach-msg .grade { margin-right: 6px; vertical-align: 1px; }
+  .coach-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .voice-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  .voice-row label { font-size: 12px; color: var(--muted); font-weight: 700; white-space: nowrap; }
+  .voice-note { font-size: 11px; color: #8fe3c4; margin-top: 6px; }
+  select { flex: 1; min-width: 0; font: inherit; font-size: 12px; color: #f3ecff; background: rgba(15, 8, 40, .55); border: 1px solid var(--glass-border); border-radius: 10px; padding: 7px 8px; outline: none; }
+  select option { background: #1c0f4a; color: #f3ecff; }
+
+  .btn { border: none; cursor: pointer; font: inherit; font-weight: 700; border-radius: 12px; padding: 10px 15px; transition: transform .12s ease, filter .12s ease; color: #fff; }
+  .btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
+  .btn:active { transform: translateY(1px); }
+  .btn:disabled { opacity: .5; cursor: default; filter: none; transform: none; }
+  .btn-primary { background: linear-gradient(135deg, #ff4d8d, #ff9a3d); color: #22083f; box-shadow: 0 8px 24px rgba(255, 77, 141, .4); }
+  .btn-ghost { background: rgba(255, 255, 255, .12); color: #f3ecff; border: 1px solid rgba(255, 255, 255, .2); }
+  .btn-green { background: linear-gradient(135deg, #34d399, #22d3ee); color: #062a2a; box-shadow: 0 8px 24px rgba(52, 211, 153, .35); }
+  .btn.small { padding: 7px 11px; font-size: 12.5px; border-radius: 10px; }
+  .btn.wide { width: 100%; }
+  .btn.danger { background: rgba(255, 92, 92, .18); color: #ffb3b3; border: 1px solid rgba(255, 92, 92, .45); margin-top: 4px; }
+
+  .set-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+  .set-row:last-child { margin-bottom: 0; }
+  .lbl { font-size: 13px; color: #cfc2f5; font-weight: 700; white-space: nowrap; }
+  .seg { display: flex; background: rgba(15, 8, 40, .45); border-radius: 12px; padding: 3px; gap: 3px; border: 1px solid rgba(255, 255, 255, .12); flex-wrap: wrap; }
+  .seg button { border: none; background: transparent; color: #d9cdf8; font: inherit; font-weight: 700; font-size: 12.5px; padding: 7px 11px; border-radius: 9px; cursor: pointer; white-space: nowrap; }
+  .seg button.active { background: linear-gradient(135deg, #7bf1ff, #7c5cff); color: #140a35; box-shadow: 0 4px 14px rgba(123, 241, 255, .4); }
+
+  .moves { max-height: 176px; overflow-y: auto; font-size: 14px; display: flex; flex-direction: column; gap: 4px; padding-right: 4px; }
+  .moves::-webkit-scrollbar { width: 6px; }
+  .moves::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .25); border-radius: 6px; }
+  .mv-row { display: grid; grid-template-columns: 30px 1fr 1fr; gap: 6px; align-items: center; }
+  .mv-num { color: #a996e6; }
+  .mv-ply { color: #fff; font-weight: 600; }
+  .mv-empty { color: #a996e6; font-size: 13px; }
+  .grade { display: inline-block; font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .4px; padding: 2px 5px; border-radius: 6px; margin-left: 5px; vertical-align: 1px; }
+  .g-best { background: #7ee081; color: #0b2a10; }
+  .g-excellent { background: #a3d977; color: #10260b; }
+  .g-good { background: #c8d98a; color: #1b2408; }
+  .g-inaccuracy { background: #ffd166; color: #2a1d00; }
+  .g-mistake { background: #ff9f43; color: #2a1400; }
+  .g-blunder { background: #ff5c5c; color: #2a0000; }
+
+  /* Online lobby */
+  .online-panel { display: flex; flex-direction: column; gap: 8px; }
+  .lobby-me { font-size: 13px; color: #d6caf7; }
+  .lobby-title { font-size: 11px; text-transform: uppercase; letter-spacing: 1.1px; color: #b9a8ee; font-weight: 800; margin-top: 4px; }
+  .lobby-note { font-size: 13px; color: #c9baf5; line-height: 1.45; }
+  .lobby-row, .lobby-challenge, .lobby-active { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: rgba(15, 8, 40, .38); border: 1px solid rgba(255, 255, 255, .1); border-radius: 12px; padding: 7px 10px; font-size: 13.5px; font-weight: 600; flex-wrap: wrap; }
+  .lobby-challenge { background: rgba(255, 209, 63, .12); border-color: rgba(255, 209, 63, .3); }
+  .lobby-active { background: rgba(123, 241, 255, .1); border-color: rgba(123, 241, 255, .28); flex-direction: column; align-items: flex-start; }
+  .lobby-name { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .lobby-elo { color: #7bf1ff; font-weight: 800; margin-left: auto; padding-right: 6px; }
+
+  /* Leaderboard */
+  .lb-wrap { max-width: 780px; margin: 8px auto 0; }
+  .lb-table { width: 100%; border-collapse: collapse; }
+  .lb-table th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #b9a8ee; padding: 8px 10px; border-bottom: 1px solid rgba(255, 255, 255, .16); }
+  .lb-table td { padding: 11px 10px; border-bottom: 1px solid rgba(255, 255, 255, .08); font-weight: 600; font-size: 14px; }
+  .lb-table tr.me td { background: rgba(255, 209, 63, .09); }
+  .lb-rank { font-size: 18px; font-weight: 800; color: #ffd166; }
+  .lb-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .lb-elo { color: #7bf1ff; font-weight: 800; }
+  .lb-empty { text-align: center; padding: 34px 10px; color: #c9baf5; line-height: 1.6; }
+  .lb-note { margin-top: 12px; font-size: 12px; color: #a996e6; line-height: 1.5; }
+
+  /* Auth modal */
+  .modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(8, 4, 24, .72); backdrop-filter: blur(5px); }
+  .modal-card { position: relative; width: 100%; max-width: 380px; background: linear-gradient(160deg, #33168a, #180d44); border: 1px solid rgba(255, 255, 255, .2); border-radius: 20px; padding: 20px; box-shadow: 0 24px 60px rgba(0, 0, 0, .6); }
+  .modal-x { position: absolute; top: 10px; right: 12px; border: none; background: transparent; color: #cfc2f5; font-size: 24px; cursor: pointer; line-height: 1; }
+  .auth-seg { margin-bottom: 14px; }
+  .auth-seg button { flex: 1; }
+  .fld { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; font-size: 12.5px; color: #cfc2f5; font-weight: 700; }
+  .fld input { font: inherit; font-size: 14px; font-weight: 600; color: #fff; background: rgba(10, 5, 30, .55); border: 1px solid var(--glass-border); border-radius: 10px; padding: 10px 11px; outline: none; }
+  .fld input:focus { border-color: #7bf1ff; box-shadow: 0 0 0 3px rgba(123, 241, 255, .2); }
+  .form-error { color: #ff9b9b; font-size: 13px; min-height: 18px; margin-bottom: 6px; font-weight: 600; }
+  .modal-note { margin-top: 12px; font-size: 12px; color: #b9a8ee; line-height: 1.5; }
+
+  .voice-card { max-width: 470px; max-height: 90vh; overflow-y: auto; }
+  .voice-status { font-size: 13px; color: #c9baf5; margin-bottom: 8px; line-height: 1.45; font-weight: 600; }
+  .voice-status.ok { color: #8fe3c4; }
+  .voice-status.warn { color: #ffd166; }
+  .voice-help { font-size: 13px; color: #e4daff; line-height: 1.5; margin-bottom: 8px; }
+  .voice-prompts { margin: 0 0 10px; padding-left: 18px; font-size: 13px; color: #fff; line-height: 1.55; }
+  .voice-prompts li { margin-bottom: 4px; }
+  .voice-rec-row { display: flex; align-items: center; gap: 10px; margin: 10px 0; flex-wrap: wrap; }
+  .rec-timer { font-weight: 800; color: #ff7a9c; font-variant-numeric: tabular-nums; }
+  .sample-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+  .sample-row { display: flex; align-items: center; gap: 8px; background: rgba(10, 5, 30, .45); border: 1px solid rgba(255, 255, 255, .12); border-radius: 10px; padding: 6px 8px; font-size: 12.5px; flex-wrap: wrap; }
+  .sample-row audio { height: 30px; flex: 1; min-width: 140px; }
+  .sample-name { font-weight: 700; color: #fff; }
+  .sample-dur { color: #a996e6; }
+  .rec-on { animation: recPulse 1s infinite; }
+  @keyframes recPulse { 50% { box-shadow: 0 0 0 7px rgba(255, 77, 141, .25); } }
+
+  .announce-bar { position: relative; z-index: 3; max-width: 1100px; margin: 6px auto 0; padding: 10px 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; border-radius: 14px; background: linear-gradient(135deg, #ffd166, #ff9a3d); color: #2a1400; font-weight: 700; box-shadow: 0 8px 24px rgba(255, 170, 60, .35); }
+  .announce-tag { font-size: 11px; letter-spacing: 1px; text-transform: uppercase; background: rgba(42, 20, 0, .85); color: #ffd166; padding: 3px 8px; border-radius: 999px; }
+  .admin-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .admin-row .name-input { flex: 1 1 240px; width: auto; }
+  .admin-user { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: rgba(15, 8, 40, .38); border: 1px solid rgba(255, 255, 255, .1); border-radius: 12px; padding: 8px 10px; margin-bottom: 6px; font-size: 13.5px; font-weight: 600; flex-wrap: wrap; }
+  .admin-banned { opacity: .75; }
+  .tag-banned { background: #ff5c5c; color: #2a0000; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px; text-transform: uppercase; margin-left: 6px; }
+
+  .board-gate { position: absolute; inset: 0; z-index: 25; border-radius: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 22px; background: rgba(12, 6, 34, .8); backdrop-filter: blur(5px); }
+  .board-gate h3 { margin: 0; font-size: 23px; font-weight: 800; color: #fff; }
+  .board-gate p { margin: 0; font-size: 14px; color: #d6caf7; max-width: 320px; line-height: 1.5; }
+  .gate-buttons { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .banner-x { margin-left: auto; border: none; background: rgba(42, 20, 0, .85); color: #ffd166; width: 26px; height: 26px; border-radius: 50%; font-size: 16px; font-weight: 800; cursor: pointer; line-height: 1; }
+  .admin-email { color: #7bf1ff; font-weight: 600; font-size: 12.5px; }
+  .admin-meta { color: #a996e6; font-size: 12px; }
+
+  footer { position: relative; z-index: 2; text-align: center; color: #9d8bd6; font-size: 12px; padding: 0 20px 26px; }
+
+  @media (max-width: 900px) {
+    .play-grid { flex-direction: column; align-items: center; }
+    aside.panel { width: 100%; max-width: var(--board); }
+    .board-area { width: var(--board); }
+  }
+  @media (max-width: 520px) {
+    h1 { font-size: 22px; }
+    .card { padding: 14px; }
+    .lb-table th, .lb-table td { padding: 9px 6px; }
+    .lb-hide-sm { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .glow, .avatar-frame { animation: none; }
+  }
+</style>
+</head>
+<body>
+  <div class="glow g1"></div>
+  <div class="glow g2"></div>
+  <div class="glow g3"></div>
+
+  <header>
+    <div class="brand">
+      <div class="brand-mark">&#9822;</div>
+      <div>
+        <h1>GrandArena</h1>
+        <div class="tag">The chess club of Jay</div>
+      </div>
+    </div>
+    <nav class="tabs" aria-label="Pages">
+      <button id="tabPlay" class="active" type="button">&#9822; Play</button>
+      <button id="tabBoard" type="button">&#127942; Leaderboard</button>
+      <button id="tabAdmin" class="hidden" type="button">&#128737; Admin</button>
+    </nav>
+    <div id="accountBox" class="account-box"></div>
+  </header>
+
+  <div id="announceBar" class="announce-bar hidden" role="status">
+    <span class="announce-tag">&#128227; Announcement</span>
+    <span id="announceText"></span>
+    <button type="button" id="announceHide" class="banner-x" title="Hide this banner" aria-label="Hide this banner">&times;</button>
+  </div>
+
+  <main>
+    <!-- PLAY -->
+    <section id="viewPlay" class="view active">
+      <div class="play-grid">
+        <div class="board-col">
+          <div class="status"><span id="turnDot" class="turn-dot white"></span><span id="statusText">Your move.</span></div>
+          <div class="board-area">
+            <div id="evalBar" class="eval-bar" title="Evaluation"><div class="eval-white" id="evalWhite"></div><div class="eval-mid"></div></div>
+            <div id="boardWrap" class="board-wrap"><div id="board" class="board"></div>
+              <div id="boardGate" class="board-gate hidden">
+                <h3>Play GrandArena</h3>
+                <p>Create a free account or log in to play. Every player needs an account.</p>
+                <div class="gate-buttons">
+                  <button type="button" class="btn btn-primary" id="gateSignup">Create account</button>
+                  <button type="button" class="btn btn-ghost" id="gateLogin">Log in</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="captured-bar">
+            <div>&#10003; <span id="capYouLabel">You took</span>: <span id="capYou" class="cap-glyphs">&mdash;</span></div>
+            <div>&#10007; <span id="capBotLabel">Coach took</span>: <span id="capBot" class="cap-glyphs">&mdash;</span></div>
+          </div>
+        </div>
+
+        <aside class="panel">
+          <div class="card coach-card">
+            <div class="coach-top">
+              <div id="coachFace" class="avatar-frame mood-calm" aria-label="Coach Jay">
+                <img class="coach-photo" src="jay.png" alt="Coach Jay">
+                <span class="fx-lid fx-lid-l"></span>
+                <span class="fx-lid fx-lid-r"></span>
+                <span class="fx-mouth"></span>
+                <span class="talk-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+              </div>
+              <div>
+                <div class="coach-name">Coach Jay <span class="owner">&#128081; Owner</span></div>
+                <div class="coach-sub">Founder of GrandArena. I grade your moves, warn you about threats and teach you like a real coach.</div>
+              </div>
+            </div>
+            <div id="coachFeed" class="coach-feed"></div>
+            <div class="coach-actions">
+              <button id="hintBtn" class="btn btn-green" type="button">&#128161; Hint</button>
+              <button id="explainBtn" class="btn btn-ghost" type="button">&#129504; Explain</button>
+              <button id="voiceToggle" class="btn btn-ghost" type="button">&#128266; Voice on</button>
+              <button id="voiceStudioBtn" class="btn btn-ghost" type="button">&#127908; Voice studio</button>
+            </div>
+            <div class="voice-row">
+              <label for="voiceSel">Voice</label>
+              <select id="voiceSel" aria-label="Coach voice"></select>
+            </div>
+            <div id="voiceNote" class="voice-note hidden">Natural voice is on.</div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Game setup</div>
+            <div class="set-row">
+              <span class="lbl">Mode</span>
+              <div class="seg" id="modeSeg">
+                <button type="button" data-mode="bot" class="active">Vs Bot</button>
+                <button type="button" data-mode="online">Online</button>
+                <button type="button" data-mode="two">2 Players</button>
+              </div>
+            </div>
+            <div id="settingsLocal">
+              <div class="set-row">
+                <span class="lbl">Bot level</span>
+                <div class="seg" id="diffSeg">
+                  <button type="button" data-diff="easy">Easy 800</button>
+                  <button type="button" data-diff="medium" class="active">Medium 1200</button>
+                  <button type="button" data-diff="hard">Hard 1600</button>
+                </div>
+              </div>
+              <div class="set-row" id="colorRow">
+                <span class="lbl">Your colour</span>
+                <div class="seg" id="colorSeg">
+                  <button type="button" data-color="w" class="active">White</button>
+                  <button type="button" data-color="b">Black</button>
+                </div>
+              </div>
+              <div class="set-row">
+                <span class="lbl">Elo: bots 800 / 1200 / 1600</span>
+                <button id="newGame" class="btn btn-primary" type="button">&#8635; New game</button>
+              </div>
+            </div>
+            <div id="onlinePanel" class="online-panel hidden"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Moves</div>
+            <div id="moves" class="moves"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ADMIN (owner only) -->
+    <section id="viewAdmin" class="view">
+      <div class="lb-wrap card">
+        <div class="card-title"><span>&#128227; Public announcement</span></div>
+        <div class="admin-row">
+          <input id="announceInput" class="name-input" type="text" maxlength="300" placeholder="Type a message for everyone on the site...">
+          <button id="announceSend" class="btn btn-primary" type="button">Send</button>
+          <button id="announceClear" class="btn btn-ghost danger" type="button">Take down</button>
+        </div>
+        <div class="lb-note">Everyone online sees this at the top of the site right away. It stays until you change it or press Take down. Any visitor can also hide the banner on their own screen with the &times; button.</div>
+        <div class="card-title" style="margin-top:18px"><span>&#128683; Players (ban / unban)</span></div>
+        <div id="adminUsers"></div>
+        <div class="lb-note">Only you can see player emails. A banned player is logged out at once and cannot log in again. You cannot ban yourself or the owner account.</div>
+      </div>
+    </section>
+
+    <!-- LEADERBOARD -->
+    <section id="viewBoard" class="view">
+      <div class="lb-wrap card">
+        <div class="card-title"><span>&#127942; Leaderboard</span><span id="lbCount">0 players</span></div>
+        <div id="leaderboard"></div>
+        <div class="lb-note">Ranked by Elo. Accounts start at 1000. Bot ratings: Easy 800, Medium 1200, Hard 1600. Online games and bot games both change your Elo (K = 32).</div>
+      </div>
+    </section>
+  </main>
+
+  <footer>GrandArena &middot; play bots, online friends or pass the board &middot; owner: Jay</footer>
+
+  <!-- AUTH MODAL -->
+  <div id="authModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Account">
+    <div class="modal-card">
+      <button class="modal-x" id="authClose" type="button" aria-label="Close">&times;</button>
+      <div class="seg auth-seg">
+        <button type="button" data-auth="login" class="active">Log in</button>
+        <button type="button" data-auth="signup">Create account</button>
+      </div>
+      <form id="authForm">
+        <label class="fld hidden" id="fldName"><span>Name (shown to other players)</span>
+          <input id="authName" type="text" maxlength="18" placeholder="Jay" autocomplete="nickname">
+        </label>
+        <label class="fld"><span>Email</span>
+          <input id="authEmail" type="email" placeholder="you@example.com" autocomplete="email" required>
+        </label>
+        <label class="fld"><span>Password</span>
+          <input id="authPass" type="password" placeholder="At least 6 characters" autocomplete="current-password" required>
+        </label>
+        <div id="authError" class="form-error"></div>
+        <button type="submit" class="btn btn-primary wide" id="authSubmit">Log in</button>
+      </form>
+      <div class="modal-note">Create a free account to play, save your Elo and join the leaderboard.</div>
+    </div>
+  </div>
+
+  <!-- VOICE STUDIO MODAL -->
+  <div id="voiceModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Voice studio">
+    <div class="modal-card voice-card">
+      <button class="modal-x" id="voiceClose" type="button" aria-label="Close">&times;</button>
+      <div class="card-title" style="margin-bottom:6px"><span>&#127908; Voice studio</span></div>
+      <div id="voiceStatus" class="voice-status">Checking voice service…</div>
+      <div class="voice-help">
+        The coach already speaks with a natural voice. To copy your own voice, read these lines out loud, one clip per line.
+        Use a quiet room and your normal voice. Record 2 or 3 clips (20–60 seconds in total), then press <b>Clone my voice</b>.
+        Only submit your own voice. Cloning on ElevenLabs needs a paid plan.
+      </div>
+      <ol class="voice-prompts">
+        <li>“Hey, I'm Jay, and this is Grand Arena. Let's play some chess.”</li>
+        <li>“Nice move! That's the best move on the board. Keep your pieces safe and watch what I do next.”</li>
+        <li>“Careful, that's a blunder. Take a breath, look at the board, and try again.”</li>
+      </ol>
+      <div class="voice-rec-row">
+        <button id="recBtn" class="btn btn-primary" type="button">&#9210; Start recording</button>
+        <span id="recTimer" class="rec-timer">0.0s</span>
+      </div>
+      <div id="sampleList" class="sample-list"></div>
+      <div id="voiceError" class="form-error"></div>
+      <div class="voice-rec-row">
+        <button id="cloneBtn" class="btn btn-green" type="button">Clone my voice</button>
+        <button id="voiceResetBtn" class="btn btn-ghost small" type="button" hidden>Remove cloned voice</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="engine.js"></script>
+  <script>
+  (function () {
+    'use strict';
+    const C = window.Chess;
+    const GLYPH = C.GLYPH;
+    const VAL = C.VAL;
+    const PIECE_NAME = { K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight', P: 'pawn' };
+    const pieceName = ch => PIECE_NAME[String(ch || 'P').toUpperCase()] || 'piece';
+    const $ = id => document.getElementById(id);
+    function mkEl(tag, cls, text) {
+      const e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text !== undefined) e.textContent = text;
+      return e;
+    }
+
+    const boardEl = $('board'), boardWrapEl = $('boardWrap'), statusTextEl = $('statusText'), turnDotEl = $('turnDot');
+    const evalBarEl = $('evalBar'), evalWhiteEl = $('evalWhite');
+    const movesEl = $('moves'), feedEl = $('coachFeed'), capYouEl = $('capYou'), capBotEl = $('capBot');
+    const capYouLabelEl = $('capYouLabel'), capBotLabelEl = $('capBotLabel');
+    const voiceSel = $('voiceSel'), voiceToggle = $('voiceToggle'), voiceNoteEl = $('voiceNote');
+    const coachFace = $('coachFace'), hintBtn = $('hintBtn'), explainBtn = $('explainBtn'), newGameBtn = $('newGame');
+    const diffBtns = Array.from(document.querySelectorAll('[data-diff]'));
+    const colorBtns = Array.from(document.querySelectorAll('[data-color]'));
+    const modeBtns = Array.from(document.querySelectorAll('[data-mode]'));
+    const tabPlay = $('tabPlay'), tabBoard = $('tabBoard'), viewPlay = $('viewPlay'), viewBoard = $('viewBoard');
+    const accountBox = $('accountBox'), leaderboardEl = $('leaderboard'), lbCountEl = $('lbCount');
+    const onlinePanelEl = $('onlinePanel'), settingsLocalEl = $('settingsLocal'), colorRowEl = $('colorRow');
+    const tabAdmin = $('tabAdmin'), viewAdmin = $('viewAdmin'), announceBarEl = $('announceBar'), announceTextEl = $('announceText');
+    const announceInputEl = $('announceInput'), announceSendEl = $('announceSend'), announceClearEl = $('announceClear'), adminUsersEl = $('adminUsers');
+    const announceHideEl = $('announceHide'), boardGateEl = $('boardGate'), gateSignupEl = $('gateSignup'), gateLoginEl = $('gateLogin');
+    const authModal = $('authModal'), authForm = $('authForm'), authEmailEl = $('authEmail'), authPassEl = $('authPass');
+    const authNameEl = $('authName'), authErrorEl = $('authError'), authSubmitEl = $('authSubmit'), fldName = $('fldName');
+    const authModeBtns = Array.from(document.querySelectorAll('[data-auth]'));
+    const voiceModal = $('voiceModal'), voiceStudioBtn = $('voiceStudioBtn'), voiceClose = $('voiceClose');
+    const voiceStatusEl = $('voiceStatus'), recBtn = $('recBtn'), recTimerEl = $('recTimer'), sampleListEl = $('sampleList');
+    const cloneBtn = $('cloneBtn'), voiceResetBtn = $('voiceResetBtn'), voiceErrorEl = $('voiceError');
+
+    /* ------------------------------------------------------------ */
+    /* State                                                        */
+    /* ------------------------------------------------------------ */
+    let state, mode = 'bot', playerColor = 'w', difficulty = 'medium';
+    let account = null, token = null, es = null;
+    let onlineGame = null, onlineBusy = false, onlineQueued = false, lobbyData = { online: [], challenges: [], active: [], inQueue: false, queueCount: 0 };
+    let selected = null, legalForSelected = [], lastMove = null, hintMove = null;
+    let gameOver = false, thinking = false, history = [], capturedBy = { w: [], b: [] }, flipped = false;
+    let statusText = 'Your move.', botTimer = null;
+    let evalCp = 0;
+    let muted = false, voices = [], authMode = 'login';
+    let leaderboardData = [];
+    let lastLine = '';
+    let ttsMode = 'unknown', audioEl = null, ttsUrl = null, pendingAudio = null;
+    let voicePlayer = null, audioUnlocked = false, unlocking = false, mouthFallbackTimer = null, silentWav = null;
+    let mood = 'calm', moodTimer = null, talkingNow = false;
+
+    try { token = localStorage.getItem('ga_token'); } catch (e) { token = null; }
+
+    /* ------------------------------------------------------------ */
+    /* API helper                                                   */
+    /* ------------------------------------------------------------ */
+    async function api(pathname, opts) {
+      opts = opts || {};
+      const headers = { 'Content-Type': 'application/json' };
+      const authTok = (account && account.token) || token;
+      if (authTok) headers['Authorization'] = 'Bearer ' + authTok;
+      const res = await fetch(pathname, {
+        method: opts.method || (opts.body ? 'POST' : 'GET'),
+        headers,
+        body: opts.body ? JSON.stringify(opts.body) : undefined
+      });
+      let data = null;
+      try { data = await res.json(); } catch (e) { /* not json */ }
+      if (res.status === 401 && account) {
+        handleAuthLost();
+        throw new Error('Your login expired. Please log in again.');
+      }
+      if (!res.ok) throw new Error((data && data.error) || ('Request failed (' + res.status + ')'));
+      return data;
+    }
+    function clearLocalLogin(statusMsg) {
+      if (es) { es.close(); es = null; }
+      account = null; token = null; onlineGame = null; onlineBusy = false; onlineQueued = false;
+      try { localStorage.removeItem('ga_token'); } catch (e) { /* ignore */ }
+      renderAccount(); renderOnlinePanel();
+      if (statusMsg) { setStatus(statusMsg); render(); }
+    }
+    let authLostAt = 0;
+    function handleAuthLost() {
+      clearLocalLogin('Your login expired. Please log in again.');
+      const now = Date.now();
+      if (now - authLostAt > 5000) { authLostAt = now; coachSay('Your login expired. Please log in again.', { mood: 'calm' }); }
+    }
+    /* Keep two open tabs in sync: if one tab logs in or out, the other follows. */
+    window.addEventListener('storage', function (e) {
+      if (e.key !== 'ga_token') return;
+      const t = e.newValue;
+      if (!t) {
+        if (account) { if (es) { es.close(); es = null; } account = null; token = null; onlineGame = null; onlineBusy = false; onlineQueued = false; renderAccount(); renderOnlinePanel(); setStatus('Create an account or log in to play.'); render(); }
+        else token = null;
+        return;
+      }
+      token = t;
+      try { localStorage.setItem('ga_token', t); } catch (err) { /* ignore */ }
+      api('/api/me').then(function (r) {
+        account = Object.assign({}, r.user, { token: t });
+        renderAccount(); connectSSE(); renderOnlinePanel(); loadLeaderboard();
+        if (mode !== 'online') { newGame(false); setMood('calm'); }
+      }).catch(function () { /* ignore */ });
+    });
+
+    /* ------------------------------------------------------------ */
+    /* Coach face (cartoon) + voice                                 */
+    /* ------------------------------------------------------------ */
+    function applyCoachClass() {
+      coachFace.setAttribute('class', 'avatar-frame mood-' + mood + (talkingNow ? ' talking' : ''));
+    }
+    function setMood(m, temporary) {
+      mood = m || 'calm';
+      applyCoachClass();
+      clearTimeout(moodTimer);
+      if (temporary && mood !== 'calm') {
+        moodTimer = setTimeout(function () { mood = 'calm'; applyCoachClass(); }, 3000);
+      }
+    }
+    function setTalking(on) { talkingNow = !!on; applyCoachClass(); }
+
+    function stopSpeech() {
+      pendingAudio = null;
+      stopMouthFallback();
+      if (audioEl) { try { audioEl.pause(); } catch (e) { /* ignore */ } audioEl = null; }
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      setTalking(false);
+    }
+    function loadVoices() {
+      if (!('speechSynthesis' in window)) return;
+      const all = window.speechSynthesis.getVoices();
+      if (!all.length) return;
+      voices = all.filter(v => /^en/i.test(v.lang));
+      if (!voices.length) voices = all;
+      const keep = voiceSel.value;
+      voiceSel.innerHTML = '';
+      voices.forEach(function (v) {
+        const o = document.createElement('option');
+        o.value = v.name;
+        o.textContent = v.name + ' \u00b7 ' + v.lang;
+        voiceSel.appendChild(o);
+      });
+      const pick = voices.find(v => v.name === keep) ||
+        voices.find(v => /natural|online/i.test(v.name) && /^en/i.test(v.lang)) ||
+        voices.find(v => /google us english|aria|guy|jenny|samantha/i.test(v.name)) ||
+        voices.find(v => /en-US/i.test(v.lang)) || voices[0];
+      if (pick) voiceSel.value = pick.name;
+    }
+    async function speak(text) {
+      if (muted || !text) return;
+      stopSpeech();
+      if (ttsMode !== 'browser') {
+        try {
+          const r = await fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+          if (r.ok) {
+            ttsMode = 'server';
+            voiceNoteEl.classList.remove('hidden');
+            const blob = await r.blob();
+            if (ttsUrl) URL.revokeObjectURL(ttsUrl);
+            ttsUrl = URL.createObjectURL(blob);
+            const a = getVoicePlayer();
+            unlocking = false;
+            try { a.pause(); } catch (e) { /* ignore */ }
+            a.src = ttsUrl;
+            audioEl = a;
+            try { await a.play(); }
+            catch (e) {
+              /* Phone and browser autoplay rules can block sound before a tap. Move the mouth and play the voice on the next tap. */
+              if (e && e.name === 'NotAllowedError') pendingAudio = a;
+              startMouthFallback(700 + text.length * 60);
+            }
+            return;
+          }
+          ttsMode = 'browser';
+        } catch (e) { ttsMode = 'browser'; }
+      }
+      if (!('speechSynthesis' in window)) return;
+      try {
+        const u = new SpeechSynthesisUtterance(text);
+        const v = voices.find(x => x.name === voiceSel.value);
+        if (v) u.voice = v;
+        u.lang = (v && v.lang) || 'en-US';
+        u.rate = 1.02; u.pitch = 1.03;
+        u.onstart = function () { setTalking(true); };
+        u.onend = function () { setTalking(false); };
+        u.onerror = function () { setTalking(false); };
+        window.speechSynthesis.speak(u);
+      } catch (e) { setTalking(false); }
+    }
+    function getVoicePlayer() {
+      if (voicePlayer) return voicePlayer;
+      const a = new Audio();
+      a.preload = 'auto';
+      a.onplaying = function () { if (!unlocking) setTalking(true); };
+      a.onended = function () { unlocking = false; setTalking(false); };
+      a.onerror = function () { unlocking = false; setTalking(false); };
+      voicePlayer = a;
+      return a;
+    }
+    function silentWavUrl() {
+      if (silentWav) return silentWav;
+      const n = 200, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+      const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+      w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt ');
+      v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+      w(36, 'data'); v.setUint32(40, n, true);
+      const bytes = new Uint8Array(buf);
+      for (let i = 44; i < bytes.length; i++) v.setUint8(i, 128);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      silentWav = 'data:audio/wav;base64,' + btoa(bin);
+      return silentWav;
+    }
+    /* The first tap unlocks the one audio element. Later lines then play on phones too. */
+    function unlockAudio() {
+      const a = getVoicePlayer();
+      if (pendingAudio === a && a.src) {
+        pendingAudio = null;
+        try { a.play().catch(function () { /* ignore */ }); } catch (e) { /* ignore */ }
+        return;
+      }
+      if (audioUnlocked || a === audioEl) return;
+      audioUnlocked = true;
+      unlocking = true;
+      a.src = silentWavUrl();
+      try { const p = a.play(); if (p && p.catch) p.catch(function () { unlocking = false; }); } catch (e) { unlocking = false; }
+    }
+    function startMouthFallback(ms) {
+      stopMouthFallback();
+      setTalking(true);
+      mouthFallbackTimer = setTimeout(function () { mouthFallbackTimer = null; setTalking(false); }, ms);
+    }
+    function stopMouthFallback() {
+      if (mouthFallbackTimer) { clearTimeout(mouthFallbackTimer); mouthFallbackTimer = null; }
+    }
+    window.addEventListener('pointerdown', unlockAudio, true);
+    window.addEventListener('keydown', unlockAudio, true);
+    function coachSay(text, opts) {
+      opts = opts || {};
+      if (opts.mood) setMood(opts.mood, true);
+      const item = document.createElement('div');
+      item.className = 'coach-msg';
+      if (opts.grade) {
+        const g = document.createElement('span');
+        g.className = 'grade g-' + opts.grade.toLowerCase();
+        g.textContent = opts.grade;
+        item.appendChild(g);
+      }
+      const span = document.createElement('span');
+      span.textContent = text;
+      item.appendChild(span);
+      feedEl.appendChild(item);
+      while (feedEl.children.length > 24) feedEl.removeChild(feedEl.firstChild);
+      feedEl.scrollTop = feedEl.scrollHeight;
+      speak(text);
+    }
+
+    /* ------------------------------------------------------------ */
+    /* Evaluation bar                                               */
+    /* ------------------------------------------------------------ */
+    function computeEval() {
+      try {
+        const s = C.negamax(state, 2, -1e9, 1e9, 0);
+        evalCp = state.turn === 'w' ? s : -s;
+      } catch (e) { evalCp = 0; }
+      renderEvalBar();
+    }
+    function renderEvalBar() {
+      evalBarEl.style.display = mode === 'bot' ? '' : 'none';
+      if (mode !== 'bot') return;
+      let frac;
+      if (Math.abs(evalCp) > 90000) frac = evalCp > 0 ? 0.99 : 0.01;
+      else frac = 1 / (1 + Math.pow(10, -evalCp / 400));
+      frac = Math.max(0.03, Math.min(0.97, frac));
+      evalWhiteEl.style.height = (frac * 100).toFixed(1) + '%';
+      evalBarEl.title = evalTalk(evalCp);
+    }
+    function evalTalk(cp) {
+      const mine = playerColor === 'w' ? cp : -cp;
+      if (Math.abs(cp) > 90000) return mine > 0 ? 'You have a forced checkmate.' : 'The coach has a forced checkmate.';
+      const p = mine / 100;
+      const a = Math.abs(p);
+      if (a < 0.4) return 'The position is about equal.';
+      const who = p > 0 ? 'You are' : 'The coach is';
+      if (a < 1) return who + ' a little better.';
+      if (a < 2) return who + ' about a pawn up.';
+      if (a < 4) return who + ' clearly better.';
+      return who + ' winning.';
+    }
+
+    /* ------------------------------------------------------------ */
+    /* Rendering                                                    */
+    /* ------------------------------------------------------------ */
+    function setStatus(text) { statusText = text; statusTextEl.textContent = text; }
+
+    function render() {
+      boardEl.innerHTML = '';
+      let checkSq = -1;
+      if (C.inCheck(state, state.turn)) checkSq = state.board.indexOf(state.turn === 'w' ? 'K' : 'k');
+      for (let dr = 0; dr < 8; dr++) {
+        for (let dc = 0; dc < 8; dc++) {
+          const r = flipped ? 7 - dr : dr;
+          const c = flipped ? 7 - dc : dc;
+          const i = C.idx(r, c);
+          const sq = document.createElement('div');
+          sq.className = 'sq ' + (((r + c) % 2 === 0) ? 'light' : 'dark');
+          sq.dataset.i = String(i);
+          if (lastMove && (i === lastMove.from || i === lastMove.to)) sq.classList.add('last');
+          if (hintMove && (i === hintMove.from || i === hintMove.to)) sq.classList.add('hint');
+          if (selected === i) sq.classList.add('sel');
+          if (i === checkSq) sq.classList.add('check');
+          if (dc === 0) {
+            const l = mkEl('span', 'coord rank', String(8 - r));
+            sq.appendChild(l);
+          }
+          if (dr === 7) {
+            const l = mkEl('span', 'coord file', 'abcdefgh'[c]);
+            sq.appendChild(l);
+          }
+          const lm = legalForSelected.find(m => m.to === i);
+          if (lm) {
+            const d = document.createElement('span');
+            d.className = 'dot' + ((state.board[i] || lm.flag === 'ep') ? ' cap' : '');
+            sq.appendChild(d);
+          }
+          const p = state.board[i];
+          if (p) {
+            const el = document.createElement('span');
+            el.className = 'piece ' + (C.isWhite(p) ? 'white' : 'black');
+            el.textContent = GLYPH[p.toUpperCase()];
+            sq.appendChild(el);
+          }
+          sq.addEventListener('click', onSquareClick);
+          boardEl.appendChild(sq);
+        }
+      }
+      statusTextEl.textContent = statusText;
+      turnDotEl.className = 'turn-dot ' + (state.turn === 'w' ? 'white' : 'black');
+    }
+
+    function plyCell(entry) {
+      const span = mkEl('span', 'mv-ply');
+      if (!entry) return span;
+      span.appendChild(document.createTextNode(entry.san));
+      if (entry.grade) {
+        const g = mkEl('span', 'grade g-' + entry.grade.toLowerCase(), entry.grade);
+        g.title = entry.grade + ' move';
+        span.appendChild(g);
+      }
+      return span;
+    }
+    function renderMoves() {
+      movesEl.innerHTML = '';
+      if (!history.length) {
+        movesEl.appendChild(mkEl('div', 'mv-empty', 'No moves yet.'));
+        return;
+      }
+      for (let i = 0; i < history.length; i += 2) {
+        const row = document.createElement('div');
+        row.className = 'mv-row';
+        row.appendChild(mkEl('span', 'mv-num', (i / 2 + 1) + '.'));
+        row.appendChild(plyCell(history[i]));
+        row.appendChild(plyCell(history[i + 1]));
+        movesEl.appendChild(row);
+      }
+      movesEl.scrollTop = movesEl.scrollHeight;
+    }
+
+    function renderCaptured() {
+      const fmt = arr => arr.length ? arr.map(t => GLYPH[t]).join(' ') : '\u2014';
+      let leftLbl = 'You took', rightLbl = 'Coach took', leftArr, rightArr;
+      if (mode === 'two') {
+        leftLbl = 'White took'; rightLbl = 'Black took'; leftArr = capturedBy.w; rightArr = capturedBy.b;
+      } else if (mode === 'online') {
+        const mine = (onlineGame && onlineGame.yourColor === 'b') ? 'b' : 'w';
+        leftLbl = 'You took'; rightLbl = 'Opponent took';
+        leftArr = capturedBy[mine]; rightArr = capturedBy[mine === 'w' ? 'b' : 'w'];
+      } else {
+        const mine = playerColor;
+        leftLbl = 'You took'; rightLbl = 'Coach took';
+        leftArr = capturedBy[mine]; rightArr = capturedBy[mine === 'w' ? 'b' : 'w'];
+      }
+      capYouLabelEl.textContent = leftLbl;
+      capBotLabelEl.textContent = rightLbl;
+      capYouEl.textContent = fmt(leftArr);
+      capBotEl.textContent = fmt(rightArr);
+    }
+
+    /* ------------------------------------------------------------ */
+    /* Coach lines + move grading (local games)                     */
+    /* ------------------------------------------------------------ */
+    const LINE_POOLS = {
+      Blunder: [
+        'Oh no, that is a blunder. That move loses material.',
+        'Ouch. That one hurts \u2014 a big blunder.',
+        'That is a blunder. Take a breath and look for a rescue.'
+      ],
+      Mistake: [
+        'That is a mistake. There was a better move there.',
+        'Careful, that is a mistake. Check what I can take next.',
+        'Hmm, that is a mistake. Tap Hint and I will show you a better idea.'
+      ],
+      Inaccuracy: [
+        'A small slip. A stronger move was available \u2014 tap Hint to see it.',
+        'Slightly off. Not bad, but there was a sharper move.'
+      ],
+      Good: [
+        'Solid move. Keep building.',
+        'Nice and steady. You are developing well.',
+        'Good move. Now watch what I do.'
+      ],
+      Excellent: [
+        'Strong move! I like that a lot.',
+        'Very nice \u2014 that is an excellent move.',
+        'That is sharp. You are playing well.'
+      ],
+      Best: [
+        'Best move on the board. Love it!',
+        'That is the best move! You are reading my mind.',
+        'Top choice. Exactly what I would play.'
+      ]
+    };
+    function pickLine(key, ctx) {
+      let pool = LINE_POOLS[key] ? LINE_POOLS[key].slice() : ['Good move.'];
+      if ((key === 'Blunder' || key === 'Mistake') && ctx && ctx.threat) {
+        pool = [
+          'Ouch \u2014 that ' + key.toLowerCase() + ' drops your ' + pieceName(ctx.threat) + ' on ' + C.sqName(ctx.threatSq) + '.',
+          'Careful! I can take your ' + pieceName(ctx.threat) + ' on ' + C.sqName(ctx.threatSq) + ' after that.'
+        ];
+      }
+      let text = pool[Math.floor(Math.random() * pool.length)];
+      if (text === lastLine && pool.length > 1) text = pool[(pool.indexOf(text) + 1) % pool.length];
+      lastLine = text;
+      return text;
+    }
+
+    function gradeMove(beforeState, m) {
+      try {
+        const best = C.findBestMove(beforeState, 2, false);
+        const sBefore = C.negamax(beforeState, 2, -1e9, 1e9, 0);
+        const after = C.makeMove(beforeState, m);
+        const sAfter = -C.negamax(after, 2, -1e9, 1e9, 0);
+        const loss = Math.max(0, sBefore - sAfter);
+        const isBest = best && best.from === m.from && best.to === m.to && (best.promo || null) === (m.promo || null);
+        let grade;
+        if (isBest || loss <= 12) grade = 'Best';
+        else if (loss <= 45) grade = 'Excellent';
+        else if (loss <= 100) grade = 'Good';
+        else if (loss <= 200) grade = 'Inaccuracy';
+        else if (loss <= 350) grade = 'Mistake';
+        else grade = 'Blunder';
+        return { grade: grade };
+      } catch (e) { return { grade: null }; }
+    }
+
+    function coachAfterPlayerMove(captured, grade) {
+      const botInCheck = C.inCheck(state, state.turn);
+      const reply = C.findBestMove(state, 2, false);
+      let threat = null, threatSq = null;
+      if (reply) {
+        const cap = C.capturedOf(state, reply);
+        if (cap && (VAL[cap.toUpperCase()] || 0) >= 300) {
+          const cv = captured ? (VAL[captured.toUpperCase()] || 0) : 0;
+          if (cv < (VAL[cap.toUpperCase()] || 0)) {
+            threat = cap;
+            threatSq = reply.flag === 'ep' ? C.idx(C.rowOf(reply.from), C.colOf(reply.to)) : reply.to;
+          }
+        }
+      }
+      let text;
+      if (grade) text = pickLine(grade, { threat: threat, threatSq: threatSq });
+      else if (captured) text = 'Good capture! You took my ' + pieceName(captured) + '.';
+      else text = 'Your move.';
+      if (botInCheck && grade !== 'Blunder' && grade !== 'Mistake' && grade !== 'Inaccuracy') {
+        text += ' And it is check \u2014 nice!';
+      }
+      const moodMap = { Best: 'happy', Excellent: 'happy', Good: 'calm', Inaccuracy: 'think', Mistake: 'wow', Blunder: 'wow' };
+      coachSay(text, { mood: moodMap[grade] || 'calm', grade: grade });
+    }
+
+    /* ------------------------------------------------------------ */
+    /* Local games (bots + 2 players)                               */
+    /* ------------------------------------------------------------ */
+    function onSquareClick(ev) {
+      const i = Number(ev.currentTarget.dataset.i);
+      if (!account) { openAuth('signup'); return; }
+      if (mode === 'online') {
+        if (!onlineGame || onlineGame.status !== 'active' || onlineBusy) return;
+        if (state.turn !== onlineGame.yourColor) { setStatus('Wait for your turn.'); render(); return; }
+        if (selected !== null) {
+          const mv = legalForSelected.find(m => m.to === i);
+          if (mv) {
+            if (mv.promo) askPromotion(legalForSelected.filter(x => x.from === mv.from && x.to === mv.to), true);
+            else sendOnlineMove(mv);
+            return;
+          }
+        }
+        const p = state.board[i];
+        if (p && (C.isWhite(p) ? 'w' : 'b') === state.turn) {
+          selected = i;
+          legalForSelected = C.legalMoves(state, state.turn).filter(m => m.from === i);
+          render();
+        } else { selected = null; legalForSelected = []; render(); }
+        return;
+      }
+      if (gameOver || thinking) return;
+      const humanTurn = mode === 'two' || state.turn === playerColor;
+      if (!humanTurn) return;
+      if (selected !== null) {
+        const mv = legalForSelected.find(m => m.to === i);
+        if (mv) {
+          if (mv.promo) askPromotion(legalForSelected.filter(x => x.from === mv.from && x.to === mv.to), false);
+          else applyLocalMove(mv, true);
+          return;
+        }
+      }
+      const p = state.board[i];
+      if (p && (C.isWhite(p) ? 'w' : 'b') === state.turn) {
+        selected = i;
+        legalForSelected = C.legalMoves(state, state.turn).filter(m => m.from === i);
+        render();
+      } else { selected = null; legalForSelected = []; render(); }
+    }
+
+    function askPromotion(candidates, online) {
+      const old = boardWrapEl.querySelector('.promo');
+      if (old) old.remove();
+      const wrap = document.createElement('div');
+      wrap.className = 'promo';
+      const box = document.createElement('div');
+      box.className = 'promo-box';
+      box.appendChild(mkEl('div', 'promo-label', 'Promote your pawn to:'));
+      ['Q', 'R', 'B', 'N'].forEach(function (pc) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'promo-btn ' + (state.turn === 'w' ? 'white' : 'black');
+        b.textContent = GLYPH[pc];
+        b.title = pieceName(pc);
+        b.addEventListener('click', function () {
+          wrap.remove();
+          const chosen = candidates.find(m => m.promo === pc);
+          if (!chosen) return;
+          if (online) sendOnlineMove(chosen);
+          else applyLocalMove(chosen, true);
+        });
+        box.appendChild(b);
+      });
+      wrap.appendChild(box);
+      boardWrapEl.appendChild(wrap);
+    }
+
+    function endLocalGame(kind, winner) {
+      gameOver = true;
+      render();
+      if (mode === 'two') {
+        if (kind === 'checkmate') {
+          const w = winner === 'w' ? 'White' : 'Black';
+          setStatus('Checkmate \u2014 ' + w + ' wins!'); render();
+          coachSay('Checkmate! ' + w + ' takes it. Great game, both of you.', { mood: 'happy' });
+        } else {
+          setStatus(kind === 'stalemate' ? 'Stalemate \u2014 it is a draw.' : 'Draw by the fifty-move rule.'); render();
+          coachSay('A draw! Nobody wins this one.', { mood: 'calm' });
+        }
+        return;
+      }
+      let outcome, statusTxt, base;
+      if (kind === 'checkmate') {
+        if (winner === playerColor) { outcome = 'win'; statusTxt = 'Checkmate \u2014 you win!'; base = 'Checkmate! You beat me \u2014 that was clean.'; }
+        else { outcome = 'loss'; statusTxt = 'Checkmate \u2014 Coach wins.'; base = 'Checkmate. I got you this time. Rematch?'; }
+      } else {
+        outcome = 'draw';
+        statusTxt = kind === 'stalemate' ? 'Stalemate \u2014 it is a draw.' : 'Draw by the fifty-move rule.';
+        base = 'A draw. Solid defence.';
+      }
+      setStatus(statusTxt); render();
+      setMood(outcome === 'win' ? 'happy' : outcome === 'loss' ? 'wow' : 'calm', true);
+      if (!account) {
+        coachSay(base + ' Log in if you want this game to count for Elo.', { grade: outcome === 'win' ? 'Best' : null });
+        return;
+      }
+      api('/api/bot/result', { body: { difficulty: difficulty, outcome: outcome } }).then(function (r) {
+        account = Object.assign({}, account, r.user);
+        renderAccount();
+        const sign = r.delta >= 0 ? '+' : '';
+        coachSay(base + ' Your Elo is now ' + r.user.elo + ' (' + sign + r.delta + ').', { grade: outcome === 'win' ? 'Best' : null });
+        loadLeaderboard();
+      }).catch(function (err) {
+        coachSay(base + ' I could not save your Elo: ' + err.message);
+      });
+    }
+
+    function applyLocalMove(m, byPlayer) {
+      const mover = state.turn;
+      let grade = null;
+      if (byPlayer && mode === 'bot') {
+        const gr = gradeMove(state, m);
+        grade = gr.grade;
+      }
+      const notation = C.moveToNotation(state, m);
+      const captured = C.capturedOf(state, m);
+      state = C.makeMove(state, m);
+      selected = null; legalForSelected = []; lastMove = m; hintMove = null;
+      history.push({ san: notation, grade: grade });
+      if (captured) capturedBy[mover].push(captured.toUpperCase());
+      render(); renderMoves(); renderCaptured(); computeEval();
+
+      const oppMoves = C.legalMoves(state, state.turn);
+      if (!oppMoves.length) {
+        const mate = C.inCheck(state, state.turn);
+        endLocalGame(mate ? 'checkmate' : 'stalemate', state.turn === 'w' ? 'b' : 'w');
+        return;
+      }
+      if (state.half >= 100) { endLocalGame('fifty', null); return; }
+
+      if (mode === 'bot') {
+        if (byPlayer) {
+          setStatus('Coach is thinking\u2026'); setMood('think'); render();
+          coachAfterPlayerMove(captured, grade);
+          botMove();
+        } else {
+          if (C.inCheck(state, state.turn)) {
+            setStatus('Check! Your move.'); setMood('wow', true); render();
+            coachSay('You are in check \u2014 move your king out of danger, or block the attack.', { mood: 'wow' });
+          } else {
+            setStatus('Your move.'); setMood('calm'); render();
+          }
+        }
+      } else {
+        const cn = state.turn === 'w' ? 'White' : 'Black';
+        if (C.inCheck(state, state.turn)) {
+          setStatus('Check! ' + cn + ' to move.'); render();
+          coachSay('Check! ' + cn + ', keep your king safe.', { mood: 'wow' });
+        } else {
+          setStatus(cn + ' to move.'); render();
+        }
+      }
+    }
+
+    function botMove() {
+      thinking = true;
+      const depth = difficulty === 'easy' ? 1 : difficulty === 'medium' ? 2 : 3;
+      const rand = difficulty === 'easy';
+      botTimer = setTimeout(function () {
+        if (gameOver || mode !== 'bot') { thinking = false; return; }
+        const m = C.findBestMove(state, depth, rand);
+        thinking = false;
+        if (m) applyLocalMove(m, false);
+      }, 260);
+    }
+
+    function giveHint() {
+      if (!account) { openAuth('signup'); return; }
+      if (mode === 'online') { coachSay('I stay quiet during online games. We keep those fair.', { mood: 'calm' }); return; }
+      if (gameOver) { coachSay('This game is over. Start a new game for a hint.', { mood: 'calm' }); return; }
+      if (thinking) { coachSay('Hold on, I am still thinking about my move.', { mood: 'think' }); return; }
+      if (mode === 'bot' && state.turn !== playerColor) { coachSay('Wait for me to move first.', { mood: 'calm' }); return; }
+      const m = C.findBestMove(state, 2, false);
+      if (!m) return;
+      hintMove = m; render();
+      const p = state.board[m.from];
+      let text;
+      if (m.flag === 'castleK' || m.flag === 'castleQ') {
+        text = 'Try castling now. Move your king two squares toward the rook. It keeps your king safe.';
+      } else {
+        text = 'Try your ' + pieceName(p) + ' from ' + C.sqName(m.from) + ' to ' + C.sqName(m.to) + '.';
+        const cap = C.capturedOf(state, m);
+        if (cap) text = 'Try your ' + pieceName(p) + ' from ' + C.sqName(m.from) + ' to ' + C.sqName(m.to) + '. It takes the ' + pieceName(cap) + '.';
+      }
+      if (m.promo) text += ' Promote it to a ' + pieceName(m.promo) + '.';
+      coachSay(text, { mood: 'think' });
+    }
+
+    function explainPosition() {
+      if (!account) { openAuth('signup'); return; }
+      if (mode === 'online') { coachSay('I stay quiet during online games. We keep those fair.', { mood: 'calm' }); return; }
+      computeEval();
+      let text = evalTalk(evalCp);
+      if (Math.abs(evalCp) <= 90000) {
+        const mine = playerColor === 'w' ? evalCp : -evalCp;
+        if (mode === 'two') text = evalTalk(evalCp);
+        if (mine > 80) text += ' Try to trade pieces and simplify the game.';
+        else if (mine < -80) text += ' Look for a threat or a way to complicate things.';
+        else text += ' Look for a move that improves your worst piece.';
+      }
+      coachSay(text, { mood: 'think' });
+    }
+
+    function newGame(say) {
+      stopSpeech();
+      clearTimeout(botTimer);
+      thinking = false;
+      state = C.initialState();
+      selected = null; legalForSelected = []; lastMove = null; hintMove = null; gameOver = false;
+      history = []; capturedBy = { w: [], b: [] }; lastLine = '';
+      flipped = (mode === 'bot' && playerColor === 'b');
+      render(); renderMoves(); renderCaptured(); computeEval();
+      if (say) {
+        if (mode === 'two') coachSay('New game! Two players on one device. White starts \u2014 good luck, both of you.', { mood: 'calm' });
+        else if (playerColor === 'w') coachSay('New game! You are White. You move first. Take your time.', { mood: 'calm' });
+        else coachSay('New game! You are Black. I move first \u2014 watch what I do.', { mood: 'calm' });
+      }
+      if (mode === 'bot' && playerColor === 'b') {
+        setStatus('Coach is thinking\u2026'); setMood('think'); render(); botMove();
+      } else {
+        setStatus(mode === 'two' ? 'White to move.' : 'Your move.'); setMood('calm'); render();
+      }
+    }
+
+    /* ------------------------------------------------------------ */
+    /* Online play                                                  */
+    /* ------------------------------------------------------------ */
+    function reasonText(r) {
+      return r === 'checkmate' ? 'checkmate' : r === 'resign' ? 'resignation' : r === 'stalemate' ? 'stalemate' : r === 'fifty-move' ? 'fifty-move rule' : 'game over';
+    }
+    function rebuildFromGame(g) {
+      state = g.state;
+      lastMove = g.lastMove || null;
+      history = g.moves.map(m => ({ san: m.san, grade: null }));
+      capturedBy = { w: [], b: [] };
+      g.moves.forEach(function (mv, i) { if (mv.cap) capturedBy[i % 2 === 0 ? 'w' : 'b'].push(mv.cap.toUpperCase()); });
+      selected = null; legalForSelected = []; hintMove = null;
+      flipped = g.yourColor === 'b';
+    }
+    function onServerGame(g) {
+      if (!g || g.status === 'pending') return;
+      if (!account || (g.white && g.white.id !== account.id && g.black && g.black.id !== account.id)) return;
+      if (g.status === 'active') {
+        const fromQueue = onlineQueued;
+        onlineQueued = false;
+        onlineGame = g;
+        mode = 'online';
+        modeBtns.forEach(b => b.classList.toggle('active', b.dataset.mode === 'online'));
+        onlinePanelEl.classList.remove('hidden'); settingsLocalEl.classList.add('hidden');
+        rebuildFromGame(g);
+        gameOver = false; thinking = false;
+        showView('play');
+        renderEvalBar(); render(); renderMoves(); renderCaptured(); renderOnlinePanel();
+        const mine = g.state.turn === g.yourColor;
+        const opp = g.yourColor === 'w' ? g.black : g.white;
+        if (C.inCheck(g.state, g.state.turn)) {
+          if (mine) { setStatus('Check! Your move.'); render(); coachSay('You are in check. Move your king or block the attack.', { mood: 'wow' }); }
+          else { setStatus(opp.name + ' is in check\u2026'); render(); }
+        } else {
+          setStatus(mine ? 'Your move.' : opp.name + ' is thinking\u2026'); render();
+        }
+        if (fromQueue) coachSay('Opponent found! You play ' + (g.yourColor === 'w' ? 'White' : 'Black') + ' against ' + opp.name + '. Good luck!', { mood: 'happy' });
+        return;
+      }
+      if (g.status === 'done') {
+        onlineGame = g;
+        rebuildFromGame(g);
+        gameOver = true; thinking = false;
+        showView('play');
+        const winner = g.result === 'draw' ? null : (g.result === 'white' ? 'w' : 'b');
+        const outcome = !winner ? 'draw' : (winner === g.yourColor ? 'win' : 'loss');
+        const opp = g.yourColor === 'w' ? g.black : g.white;
+        const statusTxt = (outcome === 'win' ? 'You win!' : outcome === 'loss' ? 'You lost.' : 'Draw.') + ' (' + reasonText(g.reason) + ')';
+        setStatus(statusTxt);
+        render(); renderMoves(); renderCaptured(); renderOnlinePanel();
+        const d = g.eloDelta && g.eloDelta[g.yourColor === 'w' ? 'white' : 'black'];
+        let deltaTxt = '';
+        if (d) deltaTxt = ' Your Elo: ' + d.before + ' \u2192 ' + d.after + ' (' + (d.after - d.before >= 0 ? '+' : '') + (d.after - d.before) + ').';
+        const base = outcome === 'win' ? 'You beat ' + opp.name + '! Great game.' : outcome === 'loss' ? opp.name + ' got you this time. Rematch?' : 'A draw with ' + opp.name + '.';
+        coachSay(base + deltaTxt, { mood: outcome === 'win' ? 'happy' : outcome === 'loss' ? 'wow' : 'calm', grade: outcome === 'win' ? 'Best' : null });
+        loadLeaderboard();
+      }
+    }
+    function sendOnlineMove(mv) {
+      if (onlineBusy || !onlineGame) return;
+      onlineBusy = true;
+      api('/api/game/move', { body: { id: onlineGame.id, move: { from: mv.from, to: mv.to, promo: mv.promo || null } } })
+        .then(function (r) { if (r && r.game) onServerGame(r.game); })
+        .catch(function (e) { coachSay('That move was not accepted: ' + e.message, { mood: 'wow' }); })
+        .finally(function () { onlineBusy = false; });
+    }
+    function resignOnline() {
+      if (!onlineGame || onlineGame.status !== 'active') return;
+      api('/api/game/resign', { body: { id: onlineGame.id } }).catch(function (e) { coachSay(e.message); });
+    }
+    function backToLobby() {
+      onlineGame = null; onlineBusy = false;
+      state = C.initialState(); lastMove = null; history = []; capturedBy = { w: [], b: [] };
+      selected = null; legalForSelected = []; gameOver = false; flipped = false;
+      setStatus('Press Find match to get paired with another player.'); render(); renderMoves(); renderCaptured(); renderOnlinePanel();
+    }
+    function challengeUser(u) {
+      api('/api/challenge', { body: { toId: u.id } })
+        .then(function () { coachSay('Challenge sent to ' + u.name + '. I will tell you when they answer.', { mood: 'calm' }); })
+        .catch(function (e) { coachSay(e.message, { mood: 'wow' }); });
+    }
+    function respondChallenge(id, accept, cancel) {
+      api('/api/challenge/respond', { body: { id: id, accept: !!accept, cancel: !!cancel, action: cancel ? 'cancel' : accept ? 'accept' : 'decline' } })
+        .catch(function (e) { coachSay(e.message, { mood: 'wow' }); });
+    }
+    async function joinQueue() {
+      if (!account || onlineQueued) return;
+      onlineQueued = true;
+      renderOnlinePanel();
+      try {
+        const r = await api('/api/queue/join', { body: {} });
+        if (r.status === 'matched') onlineQueued = false;
+        else coachSay('Searching for an opponent. I pair you with someone as soon as they press Find match.', { mood: 'calm' });
+      } catch (e) {
+        onlineQueued = false;
+        coachSay(e.message, { mood: 'wow' });
+      }
+      renderOnlinePanel();
+    }
+    async function leaveQueue() {
+      onlineQueued = false;
+      renderOnlinePanel();
+      try { await api('/api/queue/leave', { body: {} }); } catch (e) { /* ignore */ }
+      setStatus('Search cancelled.');
+      coachSay('Search cancelled.', { mood: 'calm' });
+    }
+    function renderOnlinePanel() {
+      onlinePanelEl.innerHTML = '';
+      if (!account) {
+        onlinePanelEl.appendChild(mkEl('div', 'lobby-note', 'Log in or create an account to play online against other people and earn Elo.'));
+        const b = mkEl('button', 'btn btn-primary wide', 'Log in / Sign up');
+        b.onclick = function () { openAuth('login'); };
+        onlinePanelEl.appendChild(b);
+        return;
+      }
+      onlinePanelEl.appendChild(mkEl('div', 'lobby-me', 'You are ' + account.name + ' \u00b7 ' + account.elo + ' Elo'));
+      if (onlineGame && onlineGame.status === 'active') {
+        const g = onlineGame;
+        const opp = g.yourColor === 'w' ? g.black : g.white;
+        const box = mkEl('div', 'lobby-active');
+        box.appendChild(mkEl('span', '', 'Playing ' + opp.name + ' (' + opp.elo + ' Elo) as ' + (g.yourColor === 'w' ? 'White' : 'Black') + '.'));
+        const rb = mkEl('button', 'btn btn-ghost danger', 'Resign');
+        rb.onclick = resignOnline;
+        box.appendChild(rb);
+        onlinePanelEl.appendChild(box);
+        return;
+      }
+      if (onlineGame && onlineGame.status === 'done') {
+        const g = onlineGame;
+        const opp = g.yourColor === 'w' ? g.black : g.white;
+        const d = g.eloDelta && g.eloDelta[g.yourColor === 'w' ? 'white' : 'black'];
+        const res = g.result === 'draw' ? 'Draw' : (g.result === g.yourColor ? 'You won' : 'You lost');
+        let txt = res + ' vs ' + opp.name + ' (' + reasonText(g.reason) + ').';
+        if (d) txt += ' Elo ' + d.before + ' \u2192 ' + d.after + '.';
+        const box = mkEl('div', 'lobby-active');
+        box.appendChild(mkEl('span', '', txt));
+        const bb = mkEl('button', 'btn btn-primary', 'Back to lobby');
+        bb.onclick = backToLobby;
+        box.appendChild(bb);
+        onlinePanelEl.appendChild(box);
+      }
+      const qbox = mkEl('div', 'lobby-active quick');
+      if (onlineQueued) {
+        const others = Math.max(0, (lobbyData.queueCount || 1) - 1);
+        qbox.appendChild(mkEl('span', '', 'Searching for an opponent\u2026 You are in line. ' + (others ? others + ' other player' + (others > 1 ? 's are' : ' is') + ' waiting too.' : 'We pair you automatically when someone else joins.')));
+        const cb = mkEl('button', 'btn btn-ghost danger', 'Cancel search');
+        cb.onclick = leaveQueue;
+        qbox.appendChild(cb);
+      } else if (!onlineGame || onlineGame.status !== 'active') {
+        qbox.appendChild(mkEl('span', '', 'Quick match. We pair you with another online player and pick your colour.'));
+        const go = mkEl('button', 'btn btn-green', '\u2694\ufe0f Find match');
+        go.onclick = joinQueue;
+        qbox.appendChild(go);
+      }
+      if (qbox.childNodes.length) onlinePanelEl.appendChild(qbox);
+      onlinePanelEl.appendChild(mkEl('div', 'lobby-title', 'Players online'));
+      const users = lobbyData.online || [];
+      if (!users.length) {
+        onlinePanelEl.appendChild(mkEl('div', 'lobby-note', 'No one else is online right now. Ask a friend to open this site and log in.'));
+      }
+      users.forEach(function (u) {
+        const row = mkEl('div', 'lobby-row');
+        const nm = mkEl('span', 'lobby-name', u.name + ' ');
+        if (u.owner) {
+          const b = document.createElement('span');
+          b.className = 'owner';
+          b.innerHTML = '&#128081; Owner';
+          nm.appendChild(b);
+        }
+        row.appendChild(nm);
+        row.appendChild(mkEl('span', 'lobby-elo', String(u.elo)));
+        row.appendChild(mkEl('span', 'admin-meta', u.inGame ? 'in game' : 'online'));
+        onlinePanelEl.appendChild(row);
+      });
+    }
+    function connectSSE() {
+      if (es) { es.close(); es = null; }
+      if (!account) return;
+      es = new EventSource('/api/events?token=' + encodeURIComponent(account.token));
+      es.addEventListener('lobby', function (e) {
+        try { lobbyData = JSON.parse(e.data); } catch (err) { return; }
+        onlineQueued = !!lobbyData.inQueue;
+        if (mode === 'online') renderOnlinePanel();
+      });
+      es.addEventListener('game', function (e) {
+        try { onServerGame(JSON.parse(e.data)); } catch (err) { /* ignore */ }
+      });
+      es.addEventListener('account', function (e) {
+        try {
+          const u = JSON.parse(e.data);
+          account = Object.assign({}, account, u);
+          renderAccount();
+        } catch (err) { /* ignore */ }
+      });
+      es.addEventListener('announce', function (e) {
+        try { setAnnouncement(JSON.parse(e.data).text || ''); } catch (err) { /* ignore */ }
+      });
+      es.addEventListener('banned', function () {
+        try { localStorage.removeItem('ga_token'); } catch (e) { /* ignore */ }
+        alert('Your account was banned by the owner.');
+        location.reload();
+      });
+    }
+
+    /* ------------------------------------------------------------ */
+    /* Modes                                                        */
+    /* ------------------------------------------------------------ */
+    function setMode(m) {
+      mode = m;
+      modeBtns.forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+      onlinePanelEl.classList.toggle('hidden', m !== 'online');
+      settingsLocalEl.classList.toggle('hidden', m === 'online');
+      colorRowEl.classList.toggle('hidden', m === 'two');
+      if (m !== 'online' && onlineQueued) { onlineQueued = false; api('/api/queue/leave', { body: {} }).catch(function () { /* ignore */ }); }
+      onlineGame = null; onlineBusy = false;
+      if (m === 'online') {
+        stopSpeech(); clearTimeout(botTimer); thinking = false;
+        state = C.initialState(); selected = null; legalForSelected = []; lastMove = null; hintMove = null;
+        history = []; capturedBy = { w: [], b: [] }; gameOver = false; flipped = false;
+        setStatus(account ? 'Press Find match to get paired with another player.' : 'Log in to play online.');
+        renderEvalBar(); render(); renderMoves(); renderCaptured(); renderOnlinePanel();
+        coachSay(account ? 'Online mode. Press Find match and I will pair you with another player.' : 'Log in or create an account to play online.', { mood: 'calm' });
+      } else {
+        newGame(true);
+      }
+    }
+
+    /* ------------------------------------------------------------ */
+    /* Account UI                                                   */
+    /* ------------------------------------------------------------ */
+    function renderAccount() {
+      tabAdmin.classList.toggle('hidden', !(account && account.owner));
+      if (!(account && account.owner) && viewAdmin.classList.contains('active')) showView('play');
+      updateGate();
+      accountBox.innerHTML = '';
+      if (!account) {
+        const b = mkEl('button', 'btn btn-primary', 'Log in / Sign up');
+        b.onclick = function () { openAuth('login'); };
+        accountBox.appendChild(b);
+        return;
+      }
+      const box = mkEl('div', 'acct-box');
+      const wrap = mkEl('div', 'acct');
+      wrap.appendChild(mkEl('span', 'acct-av', String(account.name || '?').slice(0, 1).toUpperCase()));
+      wrap.appendChild(mkEl('span', 'acct-name', account.name));
+      if (account.owner) {
+        const ow = document.createElement('span');
+        ow.className = 'owner';
+        ow.innerHTML = '&#128081; Owner';
+        wrap.appendChild(ow);
+      }
+      wrap.appendChild(mkEl('span', 'elo-pill', account.elo + ' Elo'));
+      box.appendChild(wrap);
+      const lo = mkEl('button', 'btn btn-ghost small', 'Log out');
+      lo.onclick = logout;
+      box.appendChild(lo);
+      accountBox.appendChild(box);
+    }
+    function applyAuthMode() {
+      authModeBtns.forEach(b => b.classList.toggle('active', b.dataset.auth === authMode));
+      fldName.classList.toggle('hidden', authMode !== 'signup');
+      authSubmitEl.textContent = authMode === 'login' ? 'Log in' : 'Create account';
+      authPassEl.autocomplete = authMode === 'login' ? 'current-password' : 'new-password';
+    }
+    function openAuth(m) {
+      authMode = m || 'login';
+      authErrorEl.textContent = '';
+      applyAuthMode();
+      authModal.classList.remove('hidden');
+      setTimeout(function () { (authMode === 'signup' ? authNameEl : authEmailEl).focus(); }, 60);
+    }
+    function closeAuth() { authModal.classList.add('hidden'); }
+    async function submitAuth(ev) {
+      ev.preventDefault();
+      authErrorEl.textContent = '';
+      const email = authEmailEl.value.trim();
+      const password = authPassEl.value;
+      const name = authNameEl.value.trim();
+      if (authMode === 'signup' && (name.length < 2 || name.length > 18)) { authErrorEl.textContent = 'Name must be 2 to 18 characters.'; return; }
+      authSubmitEl.disabled = true;
+      try {
+        const body = authMode === 'login' ? { email: email, password: password } : { email: email, password: password, name: name };
+        const r = await api(authMode === 'login' ? '/api/login' : '/api/signup', { body: body });
+        account = Object.assign({}, r.user, { token: r.token });
+        try { localStorage.setItem('ga_token', r.token); } catch (e) { /* ignore */ }
+        closeAuth();
+        renderAccount(); connectSSE(); loadLeaderboard();
+        if (mode === 'online') { setStatus('Press Find match to get paired with another player.'); renderOnlinePanel(); render(); }
+        else { renderOnlinePanel(); newGame(false); setMood('calm'); }
+        const hello = 'Welcome' + (account.owner ? ', boss. The Owner tag is yours.' : ', ' + account.name + '!') + ' You are at ' + account.elo + ' Elo.';
+        coachSay(hello, { mood: 'happy' });
+      } catch (e) {
+        authErrorEl.textContent = e.message;
+      } finally {
+        authSubmitEl.disabled = false;
+      }
+    }
+    async function logout() {
+      try { await api('/api/logout', { body: {} }); } catch (e) { /* ignore */ }
+      if (es) { es.close(); es = null; }
+      account = null; onlineGame = null; lobbyData = { online: [], challenges: [], active: [] };
+      try { localStorage.removeItem('ga_token'); } catch (e) { /* ignore */ }
+      renderAccount();
+      if (mode === 'online') setMode('bot');
+      else renderOnlinePanel();
+      setStatus('Create an account or log in to play.'); render();
+      coachSay('Logged out. Catch you later.', { mood: 'calm' });
+    }
+    async function restoreSession() {
+      if (!token) { renderAccount(); setStatus('Create an account or log in to play.'); render(); loadLeaderboard(); return; }
+      try {
+        const r = await api('/api/me');
+        account = Object.assign({}, r.user, { token: token });
+        renderAccount(); connectSSE(); renderOnlinePanel();
+      } catch (e) {
+        token = null;
+        try { localStorage.removeItem('ga_token'); } catch (err) { /* ignore */ }
+        renderAccount();
+        setStatus('Create an account or log in to play.'); render();
+      }
+      loadLeaderboard();
+    }
+
+    /* ------------------------------------------------------------ */
+    /* Leaderboard                                                  */
+    /* ------------------------------------------------------------ */
+    async function loadLeaderboard() {
+      try {
+        const r = await api('/api/leaderboard');
+        leaderboardData = r.leaderboard || [];
+      } catch (e) { leaderboardData = []; }
+      renderLeaderboard();
+    }
+    function renderLeaderboard() {
+      leaderboardEl.innerHTML = '';
+      lbCountEl.textContent = leaderboardData.length + (leaderboardData.length === 1 ? ' player' : ' players');
+      if (!leaderboardData.length) {
+        leaderboardEl.appendChild(mkEl('div', 'lb-empty', 'No players yet. Create an account and play a game to join the board.'));
+        return;
+      }
+      const table = mkEl('table', 'lb-table');
+      const thead = document.createElement('thead');
+      thead.innerHTML = '<tr><th>#</th><th>Player</th><th>Elo</th><th>W</th><th>L</th><th>D</th></tr>';
+      table.appendChild(thead);
+      const tbody = document.createElement('tbody');
+      const medals = ['\uD83E\uDD47', '\uD83E\uDD48', '\uD83E\uDD49'];
+      leaderboardData.forEach(function (u, i) {
+        const tr = document.createElement('tr');
+        if (account && u.id === account.id) tr.className = 'me';
+        tr.appendChild(mkEl('td', 'lb-rank', medals[i] || String(i + 1)));
+        const tdName = document.createElement('td');
+        const wrap = mkEl('div', 'lb-name');
+        wrap.appendChild(mkEl('span', '', u.name));
+        if (u.owner) {
+          const b = document.createElement('span');
+          b.className = 'owner';
+          b.innerHTML = '&#128081; Owner';
+          wrap.appendChild(b);
+        }
+        tdName.appendChild(wrap);
+        tr.appendChild(tdName);
+        tr.appendChild(mkEl('td', 'lb-elo', String(u.elo)));
+        tr.appendChild(mkEl('td', 'lb-hide-sm', String(u.wins)));
+        tr.appendChild(mkEl('td', 'lb-hide-sm', String(u.losses)));
+        tr.appendChild(mkEl('td', 'lb-hide-sm', String(u.draws)));
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      leaderboardEl.appendChild(table);
+    }
+
+    /* ------------------------------------------------------------ */
+    /* Tabs + wiring                                                */
+    /* ------------------------------------------------------------ */
+    function showView(name) {
+      if (name === 'admin' && !(account && account.owner)) name = 'play';
+      tabPlay.classList.toggle('active', name === 'play');
+      tabBoard.classList.toggle('active', name === 'board');
+      tabAdmin.classList.toggle('active', name === 'admin');
+      viewPlay.classList.toggle('active', name === 'play');
+      viewBoard.classList.toggle('active', name === 'board');
+      viewAdmin.classList.toggle('active', name === 'admin');
+      if (name === 'board') loadLeaderboard();
+      if (name === 'admin') { announceInputEl.value = currentAnnouncement || ''; renderAdminUsers(); }
+    }
+    tabPlay.addEventListener('click', function () { showView('play'); });
+    tabBoard.addEventListener('click', function () { showView('board'); });
+    tabAdmin.addEventListener('click', function () { showView('admin'); });
+
+    newGameBtn.addEventListener('click', function () { if (!account) { openAuth('signup'); return; } newGame(true); });
+    gateSignupEl.addEventListener('click', function () { openAuth('signup'); });
+    gateLoginEl.addEventListener('click', function () { openAuth('login'); });
+    announceHideEl.addEventListener('click', function () { announceBarEl.classList.add('hidden'); });
+    hintBtn.addEventListener('click', giveHint);
+    explainBtn.addEventListener('click', explainPosition);
+    voiceToggle.addEventListener('click', function () {
+      muted = !muted;
+      voiceToggle.innerHTML = muted ? '&#128263; Voice off' : '&#128266; Voice on';
+      if (muted) stopSpeech();
+    });
+    diffBtns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        difficulty = b.dataset.diff;
+        diffBtns.forEach(x => x.classList.toggle('active', x === b));
+        newGame(true);
+      });
+    });
+    colorBtns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        playerColor = b.dataset.color;
+        colorBtns.forEach(x => x.classList.toggle('active', x === b));
+        newGame(true);
+      });
+    });
+    modeBtns.forEach(function (b) {
+      b.addEventListener('click', function () { setMode(b.dataset.mode); });
+    });
+    voiceSel.addEventListener('change', function () { if (!muted) coachSay('How does this voice sound?', { mood: 'calm' }); });
+    authModeBtns.forEach(function (b) {
+      b.addEventListener('click', function () { authMode = b.dataset.auth; authErrorEl.textContent = ''; applyAuthMode(); });
+    });
+    $('authClose').addEventListener('click', closeAuth);
+    authModal.addEventListener('click', function (e) { if (e.target === authModal) closeAuth(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeAuth(); closeVoiceStudio(); } });
+    authForm.addEventListener('submit', submitAuth);
+    voiceStudioBtn.addEventListener('click', openVoiceStudio);
+    voiceClose.addEventListener('click', closeVoiceStudio);
+    voiceModal.addEventListener('click', function (e) { if (e.target === voiceModal) closeVoiceStudio(); });
+    recBtn.addEventListener('click', function () { if (recState) stopRecording(); else startRecording(); });
+    cloneBtn.addEventListener('click', cloneVoice);
+    voiceResetBtn.addEventListener('click', resetVoice);
+
+    /* ------------------------------------------------------------ */
+    /* Voice studio (record samples, clone Jay's voice)             */
+    /* ------------------------------------------------------------ */
+    let recState = null;
+    let samples = [];
+    let voiceReady = false;
+
+    function blobToBase64(blob) {
+      return new Promise(function (resolve, reject) {
+        const fr = new FileReader();
+        fr.onload = function () { const s = String(fr.result); resolve(s.slice(s.indexOf(',') + 1)); };
+        fr.onerror = function () { reject(new Error('Could not read the audio.')); };
+        fr.readAsDataURL(blob);
+      });
+    }
+    function encodeWav(buffers, sampleRate) {
+      let len = 0;
+      for (let i = 0; i < buffers.length; i++) len += buffers[i].length;
+      const mono = new Float32Array(len);
+      let off = 0;
+      for (let i = 0; i < buffers.length; i++) { mono.set(buffers[i], off); off += buffers[i].length; }
+      const buffer = new ArrayBuffer(44 + len * 2);
+      const view = new DataView(buffer);
+      const w = function (o, s) { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
+      w(0, 'RIFF'); view.setUint32(4, 36 + len * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+      view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true); view.setUint16(34, 16, true); w(36, 'data'); view.setUint32(40, len * 2, true);
+      let p = 44;
+      for (let i = 0; i < len; i++) {
+        const s = Math.max(-1, Math.min(1, mono[i]));
+        view.setInt16(p, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+        p += 2;
+      }
+      return new Blob([view], { type: 'audio/wav' });
+    }
+
+    async function refreshVoiceStatus() {
+      try {
+        const st = await fetch('/api/voice/status').then(r => r.json());
+        voiceReady = !!st.hasKey;
+        voiceStatusEl.className = 'voice-status ' + (voiceReady ? 'ok' : 'warn');
+        if (!voiceReady) {
+          voiceStatusEl.textContent = 'Voice cloning is not set up (no ElevenLabs key). The coach already uses the natural voice.';
+        } else if (st.hasClonedVoice) {
+          voiceStatusEl.textContent = 'Your cloned voice is saved and active. Coach Jay speaks with it now. Record again any time to replace it.';
+        } else {
+          voiceStatusEl.textContent = 'ElevenLabs key found. Record 2 or 3 clips below, then press Clone my voice. Cloning needs a paid ElevenLabs plan.';
+        }
+        voiceResetBtn.hidden = !st.hasClonedVoice;
+        cloneBtn.disabled = !account || !account.owner || !voiceReady;
+        recBtn.disabled = !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+        if (!account || !account.owner) {
+          voiceErrorEl.textContent = 'Log in with the owner account to save a cloned voice.';
+        } else {
+          voiceErrorEl.textContent = '';
+        }
+      } catch (e) {
+        voiceStatusEl.className = 'voice-status warn';
+        voiceStatusEl.textContent = 'The voice service is not reachable right now.';
+        voiceReady = false;
+      }
+    }
+    function openVoiceStudio() {
+      stopSpeech();
+      voiceErrorEl.textContent = '';
+      voiceModal.classList.remove('hidden');
+      refreshVoiceStatus();
+    }
+    function closeVoiceStudio() {
+      stopRecording();
+      voiceModal.classList.add('hidden');
+    }
+    async function startRecording() {
+      voiceErrorEl.textContent = '';
+      if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { voiceErrorEl.textContent = 'This browser has no microphone access.'; return; }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+        const AC = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AC();
+        const source = ctx.createMediaStreamSource(stream);
+        const proc = ctx.createScriptProcessor(4096, 1, 1);
+        const buffers = [];
+        proc.onaudioprocess = function (ev) { buffers.push(new Float32Array(ev.inputBuffer.getChannelData(0))); };
+        source.connect(proc);
+        proc.connect(ctx.destination);
+        const started = Date.now();
+        recState = { stream: stream, ctx: ctx, source: source, proc: proc, buffers: buffers, sampleRate: ctx.sampleRate, started: started };
+        recBtn.classList.add('rec-on');
+        recBtn.innerHTML = '&#9632; Stop recording';
+        recTimerEl.textContent = '0.0s';
+        recState.timer = setInterval(function () {
+          const sec = (Date.now() - started) / 1000;
+          recTimerEl.textContent = sec.toFixed(1) + 's';
+          if (sec >= 60) stopRecording();
+        }, 100);
+      } catch (e) {
+        voiceErrorEl.textContent = 'Could not use the microphone. Allow microphone access for this site, then try again.';
+      }
+    }
+    function stopRecording() {
+      if (!recState) return;
+      const st = recState;
+      recState = null;
+      clearInterval(st.timer);
+      try { st.proc.disconnect(); st.source.disconnect(); st.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { /* ignore */ }
+      const dur = (Date.now() - st.started) / 1000;
+      try { st.ctx.close(); } catch (e) { /* ignore */ }
+      recBtn.classList.remove('rec-on');
+      recBtn.innerHTML = '&#9210; Start recording';
+      recTimerEl.textContent = '0.0s';
+      if (dur < 2) { voiceErrorEl.textContent = 'That clip was too short. Record at least 3 seconds.'; return; }
+      const blob = encodeWav(st.buffers, st.sampleRate);
+      samples.push({ name: 'clip-' + (samples.length + 1) + '.wav', blob: blob, url: URL.createObjectURL(blob), dur: dur });
+      renderSamples();
+    }
+    function renderSamples() {
+      sampleListEl.innerHTML = '';
+      samples.forEach(function (s, i) {
+        const row = mkEl('div', 'sample-row');
+        row.appendChild(mkEl('span', 'sample-name', s.name));
+        row.appendChild(mkEl('span', 'sample-dur', s.dur.toFixed(1) + 's'));
+        const audio = document.createElement('audio');
+        audio.controls = true; audio.src = s.url; audio.preload = 'metadata';
+        row.appendChild(audio);
+        const del = mkEl('button', 'btn btn-ghost small', 'Remove');
+        del.onclick = function () { URL.revokeObjectURL(s.url); samples.splice(i, 1); renderSamples(); };
+        row.appendChild(del);
+        sampleListEl.appendChild(row);
+      });
+    }
+    async function cloneVoice() {
+      voiceErrorEl.textContent = '';
+      if (!account || !account.owner) { voiceErrorEl.textContent = 'Log in with the owner account to clone your voice.'; return; }
+      if (!voiceReady) { voiceErrorEl.textContent = 'The server has no ElevenLabs key yet.'; return; }
+      if (samples.length < 2) { voiceErrorEl.textContent = 'Record at least 2 clips first (3 is better).'; return; }
+      cloneBtn.disabled = true;
+      cloneBtn.textContent = 'Cloning\u2026';
+      try {
+        const payload = [];
+        for (const s of samples) payload.push({ name: s.name, type: 'audio/wav', data: await blobToBase64(s.blob) });
+        await api('/api/voice/clone', { body: { name: 'Jay \u2014 GrandArena', samples: payload } });
+        ttsMode = 'unknown';
+        voiceNoteEl.classList.remove('hidden');
+        samples.forEach(function (s) { URL.revokeObjectURL(s.url); });
+        samples = [];
+        renderSamples();
+        await refreshVoiceStatus();
+        closeVoiceStudio();
+        coachSay("Voice saved. Now I sound like you. Say something \u2014 I am listening.", { mood: 'happy' });
+      } catch (e) {
+        voiceErrorEl.textContent = e.message || 'Cloning failed.';
+        cloneBtn.disabled = false;
+        cloneBtn.textContent = 'Clone my voice';
+      }
+    }
+    async function resetVoice() {
+      voiceErrorEl.textContent = '';
+      try {
+        await api('/api/voice/reset', { body: {} });
+        await refreshVoiceStatus();
+        coachSay('Cloned voice removed. I use the default voice again.', { mood: 'calm' });
+      } catch (e) { voiceErrorEl.textContent = e.message; }
+    }
+
+    /* ------------------------------------------------------------ */
+    /* Announcements + owner admin tools                            */
+    /* ------------------------------------------------------------ */
+    function updateGate() {
+      const locked = !account;
+      boardGateEl.classList.toggle('hidden', !locked);
+      hintBtn.disabled = locked;
+      explainBtn.disabled = locked;
+      newGameBtn.disabled = locked;
+    }
+    let currentAnnouncement = '';
+    function setAnnouncement(text) {
+      currentAnnouncement = text || '';
+      if (currentAnnouncement) {
+        announceTextEl.textContent = currentAnnouncement;
+        announceBarEl.classList.remove('hidden');
+      } else {
+        announceBarEl.classList.add('hidden');
+      }
+    }
+    async function sendAnnouncement(text) {
+      try {
+        const r = await api('/api/admin/announce', { body: { text: text || '' } });
+        setAnnouncement(r.announcement || '');
+        announceInputEl.value = currentAnnouncement;
+        coachSay(r.announcement ? 'Announcement posted for everyone.' : 'Announcement cleared.', { mood: 'calm' });
+      } catch (e) { coachSay(e.message, { mood: 'wow' }); }
+    }
+    async function renderAdminUsers() {
+      adminUsersEl.innerHTML = '';
+      let users = [];
+      try { const r = await api('/api/admin/users'); users = r.users || []; }
+      catch (e) { adminUsersEl.appendChild(mkEl('div', 'lb-empty', e.message)); return; }
+      if (!users.length) { adminUsersEl.appendChild(mkEl('div', 'lb-empty', 'No players yet.')); return; }
+      users.forEach(function (u) {
+        const row = mkEl('div', 'admin-user' + (u.banned ? ' admin-banned' : ''));
+        const left = mkEl('div', 'lobby-name');
+        left.appendChild(mkEl('span', '', u.name));
+        if (u.owner) {
+          const b = document.createElement('span');
+          b.className = 'owner'; b.innerHTML = '&#128081; Owner';
+          left.appendChild(b);
+        }
+        if (u.banned) left.appendChild(mkEl('span', 'tag-banned', 'banned'));
+        left.appendChild(mkEl('span', 'admin-email', u.email || ''));
+        if (u.joined) left.appendChild(mkEl('span', 'admin-meta', 'joined ' + new Date(u.joined).toLocaleDateString()));
+        row.appendChild(left);
+        const right = mkEl('div', 'lobby-name');
+        right.appendChild(mkEl('span', 'lobby-elo', u.elo + ' Elo'));
+        if (account && u.id === account.id) {
+          right.appendChild(mkEl('span', 'admin-meta', '(you)'));
+        } else if (!u.owner) {
+          const b = mkEl('button', 'btn small ' + (u.banned ? 'btn-green' : 'btn-ghost danger'), u.banned ? 'Unban' : 'Ban');
+          b.onclick = function () { toggleBan(u); };
+          right.appendChild(b);
+        }
+        row.appendChild(right);
+        adminUsersEl.appendChild(row);
+      });
+    }
+    async function toggleBan(u) {
+      try {
+        await api('/api/admin/ban', { body: { userId: u.id, banned: !u.banned } });
+        coachSay(u.name + (u.banned ? ' is unbanned.' : ' is banned.'), { mood: 'calm' });
+        renderAdminUsers();
+      } catch (e) { coachSay(e.message, { mood: 'wow' }); }
+    }
+    announceSendEl.addEventListener('click', function () { sendAnnouncement(announceInputEl.value); });
+    announceClearEl.addEventListener('click', function () { announceInputEl.value = ''; sendAnnouncement(''); });
+    announceInputEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); sendAnnouncement(announceInputEl.value); } });
+
+    /* ------------------------------------------------------------ */
+    /* Start                                                        */
+    /* ------------------------------------------------------------ */
+    if ('speechSynthesis' in window) {
+      loadVoices();
+      window.speechSynthesis.addEventListener('voiceschanged', loadVoices);
+      setTimeout(loadVoices, 400);
+      setTimeout(loadVoices, 1200);
+    }
+    applyCoachClass();
+    renderAccount();
+    applyAuthMode();
+    fetch('/api/tts/status').then(r => r.json()).then(function (j) {
+      if (j && j.available) {
+        ttsMode = 'unknown';
+        voiceNoteEl.textContent = j.engine === 'cloned' ? 'Your cloned voice is on.' : 'Natural voice is on.';
+        voiceNoteEl.classList.remove('hidden');
+        const vr = voiceSel.closest('.voice-row');
+        if (vr) vr.classList.add('hidden');
+      } else ttsMode = 'browser';
+    }).catch(function () { ttsMode = 'browser'; });
+    fetch('/api/site').then(r => r.json()).then(function (j) { setAnnouncement((j && j.announcement) || ''); }).catch(function () { /* ignore */ });
+    newGame(false);
+    restoreSession();
+    coachSay("Hey! I'm your coach. I grade every move you make, and I'll warn you when something is hanging. Tap Hint if you get stuck. Let's play.", { mood: 'happy' });
+  })();
+  </script>
+</body>
+</html>

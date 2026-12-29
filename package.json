@@ -1,0 +1,16 @@
+{
+  "name": "grandarena",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GrandArena chess with Coach Jay: bots, coach, Elo, accounts and online play.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "msedge-tts": "^2.1.1"
+  }
+}
