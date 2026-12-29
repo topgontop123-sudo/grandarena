@@ -1156,12 +1156,16 @@ async function handleAdminMailTest(res, user) {
 
 /* Owner saves the Upstash URL and token in the Admin tab. */
 async function handleAdminStorageSave(req, res, user) {
-  if (!isOwner(user)) return json(res, 403, { error: 'Only the owner can change cloud save settings.' });
+  /* After a server restart the site has no cloud settings; the saved owner browser
+     can turn them back on. Once cloud save is set, only the owner can change it. */
+  const claimable = !KV_URL && !KV_TOKEN && !(db.settings && (db.settings.kvUrl || db.settings.kvToken));
+  if (!isOwner(user) && !claimable) return json(res, 403, { error: 'Only the owner can change cloud save settings.' });
   const body = await readBody(req);
   const url = kvNormalizeUrl(body.url);
   const token = kvClean(body.token);
   if (!/^https?:\/\/[^\s]+$/i.test(url)) return json(res, 400, { error: 'Paste the Upstash REST URL. It starts with https:// and ends with upstash.io.' });
   if (!token) return json(res, 400, { error: 'Paste the Upstash REST token too.' });
+  if (!/^https:\/\/[a-z0-9-]+\.upstash\.io$/i.test(url)) return json(res, 400, { error: 'That URL is not an Upstash REST URL.' });
   db.settings.kvUrl = url;
   db.settings.kvToken = token;
   kvLoaded = false;
@@ -1528,6 +1532,7 @@ const server = http.createServer(async (req, res) => {
       if (m === 'POST' && p === '/api/login') return handleLogin(req, res);
       if (m === 'POST' && p === '/api/restore') return handleRestore(req, res);
       if (m === 'POST' && p === '/api/owner/reset-password') return handleOwnerReset(req, res);
+      if (m === 'POST' && p === '/api/admin/storage') return handleAdminStorageSave(req, res, authUser(req));
 
       const user = authUser(req);
       if (p === '/api/me' && m === 'GET') {
@@ -1558,7 +1563,6 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/admin/mail' && m === 'GET') return mailStatus(res, user);
       if (p === '/api/admin/mail' && m === 'POST') return handleAdminMailSave(req, res, user);
       if (p === '/api/admin/mail/test' && m === 'POST') return handleAdminMailTest(res, user);
-      if (p === '/api/admin/storage' && m === 'POST') return handleAdminStorageSave(req, res, user);
       if (p === '/api/shop' && m === 'GET') return handleShopGet(res, user);
       if (p === '/api/shop/buy' && m === 'POST') return handleShopBuy(req, res, user);
       if (p === '/api/shop/equip' && m === 'POST') return handleShopEquip(req, res, user);

@@ -823,6 +823,29 @@
     function dropBackup() {
       try { localStorage.removeItem('ga_backup'); } catch (e) { /* ignore */ }
     }
+    /* If the server lost its cloud settings (Render restart) but this browser still has
+       the saved URL and token, turn cloud save back on before login. */
+    async function restoreCloudConfig() {
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem('ga_kv_cfg') || 'null'); } catch (e) { saved = null; }
+      if (!saved || !saved.url || !saved.token) return;
+      try {
+        const r = await fetch('/api/storage').then(function (x) { return x.json(); });
+        if (r && r.remote) return;
+        const fix = await fetch('/api/admin/storage', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: saved.url, token: saved.token })
+        }).then(function (x) { return x.json(); });
+        if (fix && fix.ok && fix.loaded) {
+          try {
+            if (!sessionStorage.getItem('ga_kv_reloaded')) {
+              sessionStorage.setItem('ga_kv_reloaded', '1');
+              location.reload();
+            }
+          } catch (e) { /* ignore */ }
+        }
+      } catch (e) { /* ignore */ }
+    }
     async function tryRestoreAccount() {
       let b = null;
       try { b = JSON.parse(localStorage.getItem('ga_backup') || 'null'); } catch (e) { b = null; }
@@ -2894,7 +2917,7 @@
       if (localStorage.getItem('ga_kick_msg')) { localStorage.removeItem('ga_kick_msg'); showNotice('You were logged out', 'The owner logged you out. You can log in again any time.', ''); }
     } catch (e) { /* ignore */ }
     newGame(false);
-    restoreSession();
+    restoreCloudConfig().finally(function () { restoreSession(); });
     coachSay("Hey! I'm your coach. I grade every move you make, and I'll warn you when something is hanging. Tap Hint if you get stuck. Let's play.", { mood: 'happy' });
   })();
   </script>
