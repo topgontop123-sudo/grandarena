@@ -60,6 +60,59 @@ try {
 } catch (e) { console.error('Could not read data file:', e.message); }
 if (!db.settings || typeof db.settings !== 'object') db.settings = {};
 
+/* Optional remote storage (Upstash Redis REST). Set UPSTASH_REDIS_REST_URL and
+   UPSTASH_REDIS_REST_TOKEN so accounts and logins survive server restarts.
+   Render's free disk is wiped on every restart or deploy; remote storage fixes that. */
+const KV_URL = String(process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/+$/, '');
+const KV_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || '';
+const KV_KEY = 'grandarena:db';
+let kvBusy = false, kvDirty = false;
+function kvConfigured() { return !!(KV_URL && KV_TOKEN); }
+async function kvGet() {
+  const r = await fetch(KV_URL + '/get/' + encodeURIComponent(KV_KEY), { headers: { Authorization: 'Bearer ' + KV_TOKEN } });
+  if (!r.ok) throw new Error('remote get failed (' + r.status + ')');
+  const j = await r.json();
+  return typeof j.result === 'string' ? j.result : null;
+}
+async function kvSet(text) {
+  const r = await fetch(KV_URL + '/set/' + encodeURIComponent(KV_KEY), {
+    method: 'POST', headers: { Authorization: 'Bearer ' + KV_TOKEN, 'Content-Type': 'text/plain' }, body: text
+  });
+  if (!r.ok) throw new Error('remote set failed (' + r.status + ')');
+}
+function pushRemote() {
+  if (!kvConfigured()) return;
+  kvDirty = true;
+  if (kvBusy) return;
+  kvBusy = true;
+  (async function () {
+    while (kvDirty) {
+      kvDirty = false;
+      try { await kvSet(JSON.stringify(db)); }
+      catch (e) { console.error('Could not save to remote storage:', e.message); }
+    }
+    kvBusy = false;
+  })();
+}
+async function loadRemote() {
+  if (!kvConfigured()) return;
+  try {
+    const text = await kvGet();
+    if (text) {
+      const parsed = JSON.parse(text);
+      if (parsed && Array.isArray(parsed.users)) {
+        db = Object.assign({ users: [], sessions: {}, nextId: 1, settings: {} }, parsed);
+        if (!db.settings || typeof db.settings !== 'object') db.settings = {};
+        for (const u of db.users) { if (typeof u.coins !== 'number') u.coins = START_COINS; if (!Array.isArray(u.items)) u.items = []; }
+        console.log('Loaded ' + db.users.length + ' accounts from remote storage.');
+        return;
+      }
+    }
+    await kvSet(JSON.stringify(db));
+    console.log('Remote storage was empty: saved current accounts there.');
+  } catch (e) { console.error('Could not load remote storage:', e.message); }
+}
+
 function saveDB() {
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -67,6 +120,7 @@ function saveDB() {
     fs.writeFileSync(tmp, JSON.stringify(db));
     fs.renameSync(tmp, DATA_FILE);
   } catch (e) { console.error('Could not save data file:', e.message); }
+  pushRemote();
 }
 
 /* ------------------------------------------------------------------ */
@@ -1112,7 +1166,11 @@ setInterval(() => {
   if (changed) broadcastLobby();
 }, 60000).unref();
 
-server.listen(PORT, HOST, () => {
-  console.log('GrandArena listening on http://' + HOST + ':' + PORT);
-  if (!ELEVEN_KEY) console.log('No ELEVENLABS_API_KEY set: coach uses the browser voice.');
-});
+(async function start() {
+  await loadRemote();
+  server.listen(PORT, HOST, () => {
+    console.log('GrandArena listening on http://' + HOST + ':' + PORT);
+    if (!ELEVEN_KEY) console.log('No ELEVENLABS_API_KEY set: coach uses the browser voice.');
+    if (!kvConfigured()) console.log('No remote storage set: accounts and logins reset when the server restarts.');
+  });
+})();

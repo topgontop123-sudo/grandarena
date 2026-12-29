@@ -661,14 +661,29 @@
     }
     let authLostAt = 0;
     function handleAuthLost() {
-      clearLocalLogin('Your login expired. Please log in again.');
+      /* Keep the board as it is. After login the game goes on from the same place. */
+      clearLocalLogin('Your login was lost. Log in again to keep playing. Your game is still here.');
       const now = Date.now();
       if (now - authLostAt > 5000) {
         authLostAt = now;
-        coachSay('Your login expired. Please log in again.', { mood: 'calm' });
+        coachSay('Your login was lost. Log in again. Your game is still here.', { mood: 'calm' });
         openAuth('login');
-        authErrorEl.textContent = 'Your login expired. Please log in again.';
+        authErrorEl.textContent = 'Your login was lost. Log in again to keep playing.';
       }
+    }
+    /* True when a local game (bot or two players) is on the board and not finished. */
+    function localGameInProgress() { return mode !== 'online' && !gameOver && history.length > 0; }
+    /* After a login, continue the current local game instead of starting a new one. */
+    function resumeAfterLogin() {
+      renderOnlinePanel();
+      if (localGameInProgress()) {
+        if (mode === 'two') setStatus(state.turn === 'w' ? 'White to move.' : 'Black to move.');
+        else setStatus(state.turn === playerColor ? 'Your move.' : 'Coach is thinking\u2026');
+        render();
+        return false;
+      }
+      if (mode !== 'online') { newGame(false); setMood('calm'); }
+      return true;
     }
     /* Keep two open tabs in sync: if one tab logs in or out, the other follows. */
     window.addEventListener('storage', function (e) {
@@ -684,7 +699,7 @@
       api('/api/me').then(function (r) {
         account = Object.assign({}, r.user, { token: t });
         renderAccount(); connectSSE(); renderOnlinePanel(); loadLeaderboard();
-        if (mode !== 'online') { newGame(false); setMood('calm'); }
+        resumeAfterLogin();
       }).catch(function () { /* ignore */ });
     });
 
@@ -1623,9 +1638,10 @@
         try { localStorage.setItem('ga_token', r.token); } catch (e) { /* ignore */ }
         closeAuth();
         renderAccount(); connectSSE(); loadLeaderboard();
+        const kept = localGameInProgress();
         if (mode === 'online') { setStatus('Press Find match to get paired with another player.'); renderOnlinePanel(); render(); }
-        else { renderOnlinePanel(); newGame(false); setMood('calm'); }
-        const hello = 'Welcome' + (account.owner ? ', boss. The Owner tag is yours.' : ', ' + account.name + '!') + ' You are at ' + account.elo + ' Elo.';
+        else resumeAfterLogin();
+        const hello = kept ? 'You are logged in again. Your game is right where you left it.' : 'Welcome' + (account.owner ? ', boss. The Owner tag is yours.' : ', ' + account.name + '!') + ' You are at ' + account.elo + ' Elo.';
         coachSay(hello, { mood: 'happy' });
       } catch (e) {
         if (e.banned) { closeAuth(); showBanNotice(e.reason || ''); }
