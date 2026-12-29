@@ -538,7 +538,7 @@ function handleOnlineResign(res, user, body) {
 /* ------------------------------------------------------------------ */
 /* Live events (owner starts them, everyone sees them at once)         */
 /* ------------------------------------------------------------------ */
-const EVENT_TYPES = ['meteor', 'storm', 'invasion'];
+const EVENT_TYPES = ['meteor', 'storm', 'invasion', 'pieces'];
 const EVENT_LIVE_MS = 120 * 1000;
 const eventTimers = [];
 function clearEventTimers() { while (eventTimers.length) clearTimeout(eventTimers.pop()); }
@@ -722,7 +722,7 @@ const CMD_HELP = [
   '/unban <player>                let a player back in',
   '/kick <player>                 log a player out (no ban)',
   '/announce <text>               post a public announcement',
-  '/event <meteor|storm|invasion> <countdown seconds> <title>   start a big live event, e.g. /event meteor 30 The Meteor',
+  '/event <pieces|meteor|storm|invasion> <countdown seconds> <title>   start a big live event, e.g. /event pieces 30 The Pieces Awake',
   '/event stop                    end the live event now',
   '/clear                         take down the announcement',
   '/users                         list players and coins',
@@ -764,7 +764,7 @@ async function handleAdminCommand(req, res, user) {
     } else if (cmd === 'event') {
       if (!rest || first === 'help' || first === 'status' || first === 'list') {
         const p = publicEvent();
-        const list = 'Event types:\n  meteor    a giant meteor falls from the sky and hits the site\n  storm     the sky turns black and a storm hits with lightning\n  invasion  a giant chess army marches in and takes the board\nUse: /event <type> <countdown seconds> <title>\nExample: /event meteor 30 The Meteor\nThe show is live for 2 minutes after the countdown. During it, the board spins every 8 seconds and online wins pay double coins. The title becomes the new season badge for everyone.';
+        const list = 'Event types:\n  pieces    the chess pieces wake up, hop off the board and charge at the screen\n  meteor    a giant meteor falls from the sky and hits the site\n  storm     the sky turns black and a storm hits with lightning\n  invasion  a giant chess army marches in and takes the board\nUse: /event <type> <countdown seconds> <title>\nExample: /event pieces 30 The Pieces Awake\nThe show is live for 2 minutes after the countdown. During it, the board spins every 8 seconds and online wins pay double coins. The title becomes the new season badge for everyone.';
         if (!p) out = 'No event now.\n' + list;
         else {
           out = 'Event "' + p.title + '" (' + p.type + ') is ' + (p.phase === 'countdown' ? 'counting down. Starts in ' + Math.ceil((p.startsAt - Date.now()) / 1000) + ' seconds.' : 'LIVE. Ends in ' + Math.ceil((p.endsAt - Date.now()) / 1000) + ' seconds.') + '\n' + list;

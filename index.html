@@ -317,7 +317,28 @@
   body.event-storm .board-wrap, body.evtype-storm .board-wrap { box-shadow: 0 0 0 3px #38bdf8, 0 0 48px rgba(56, 189, 248, .85); }
   body.event-invasion .board-wrap, body.evtype-invasion .board-wrap { box-shadow: 0 0 0 3px #c084fc, 0 0 48px rgba(192, 132, 252, .85); }
   body.event-live .status { background: linear-gradient(135deg, #ffd166, #ff9a3d); color: #2a1400; border-color: #ffd166; }
-  @media (prefers-reduced-motion: reduce) { #eventOverlay, .ev-badge, .ev-count, .ev-meteor, .ev-cloud, .ev-marcher, .ev-bolt, .ev-drop { animation: none; } .ev-confetti { display: none; } }
+  /* Pieces event: the real board pieces wake and leap at the screen */
+  #pieceShow { position: fixed; inset: 0; z-index: 9998; pointer-events: none; overflow: hidden; }
+  #pieceShow.ev-slam { animation: evSlam .8s ease-out 1; }
+  @keyframes evSlam { 0% { filter: brightness(5); } 20% { transform: translate(10px, -8px); filter: brightness(2.4); } 40% { transform: translate(-12px, 8px); } 60% { transform: translate(8px, 6px); } 80% { transform: translate(-4px, -3px); } 100% { filter: brightness(1); transform: none; } }
+  .ev-leaper { position: fixed; z-index: 9998; line-height: 1; white-space: nowrap; pointer-events: none; transform-origin: 50% 60%; filter: drop-shadow(0 8px 18px rgba(0, 0, 0, .5)); animation: pieceLeap var(--dur, 2s) cubic-bezier(.22, .9, .3, 1) var(--delay, 0s) forwards; }
+  @keyframes pieceLeap {
+    0% { transform: translate(0, 0) scale(1) rotate(0deg); }
+    22% { transform: translate(calc(var(--dx, 0px) * .10), calc(var(--dy, 0px) * .10 - 9vh)) scale(1.25) rotate(-14deg); }
+    48% { transform: translate(calc(var(--dx, 0px) * .42), calc(var(--dy, 0px) * .42 - 14vh)) scale(2.1) rotate(12deg); }
+    74% { transform: translate(calc(var(--dx, 0px) * .78), calc(var(--dy, 0px) * .78 - 9vh)) scale(3.4) rotate(-7deg); }
+    100% { transform: translate(var(--dx, 0px), var(--dy, 0px)) scale(var(--s, 4)) rotate(var(--rot, 0deg)); }
+  }
+  .ev-leaper.ev-home { animation: none; transform: translate(var(--dx, 0px), var(--dy, 0px)) scale(var(--s, 4)) rotate(var(--rot, 0deg)); opacity: 0; transition: opacity .8s ease; }
+  .board.awake .piece { animation: pieceWake .45s ease-in-out infinite alternate; }
+  .board.awake .piece:nth-child(2n) { animation-delay: -.15s; }
+  .board.awake .piece:nth-child(3n) { animation-delay: -.3s; }
+  @keyframes pieceWake { from { transform: translateY(0) rotate(-4deg); } to { transform: translateY(-14%) rotate(5deg) scale(1.05); } }
+  .board.evicted .piece { opacity: 0; }
+  #evCaption { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 10000; max-width: min(92vw, 760px); display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 999px; background: rgba(10, 5, 30, .82); border: 1px solid rgba(255, 255, 255, .25); color: #fff; font-weight: 800; font-size: 14px; text-align: center; box-shadow: 0 10px 30px rgba(0, 0, 0, .45); backdrop-filter: blur(8px); }
+  .ev-cap-x { flex: none; width: 28px; height: 28px; border-radius: 50%; border: none; background: rgba(255, 255, 255, .18); color: #fff; font-size: 18px; line-height: 1; cursor: pointer; }
+  body.evtype-pieces .board-wrap { box-shadow: 0 0 0 3px #f472b6, 0 0 48px rgba(244, 114, 182, .85); }
+  @media (prefers-reduced-motion: reduce) { #eventOverlay, .ev-badge, .ev-count, .ev-meteor, .ev-cloud, .ev-marcher, .ev-bolt, .ev-drop, .board.awake .piece, .ev-leaper { animation: none; } .ev-confetti { display: none; } }
 
   footer { position: relative; z-index: 2; text-align: center; color: #9d8bd6; font-size: 12px; padding: 0 20px 26px; }
 
@@ -373,6 +394,12 @@
     <div id="evCount" class="ev-count"></div>
     <div id="evSub" class="ev-sub"></div>
     <button id="evClose" class="btn btn-primary ev-close" type="button">Close</button>
+  </div>
+
+  <div id="pieceShow" aria-hidden="true"></div>
+  <div id="evCaption" class="hidden" role="status">
+    <span id="evCaptionText"></span>
+    <button id="evCapClose" class="ev-cap-x" type="button" title="Hide" aria-label="Hide event message">&times;</button>
   </div>
 
   <main>
@@ -499,7 +526,7 @@
           <button id="cmdRun" class="btn btn-primary" type="button">Run</button>
         </div>
         <pre id="cmdOut" class="cmd-out"></pre>
-        <div class="lb-note">Type <b>/help</b> to see all commands. Examples: <b>/coins Bob 100</b>, <b>/coins all 50</b>, <b>/elo Bob 1200</b>, <b>/rename Bob Bobby</b>, <b>/ban Bob rude name</b>, <b>/unban Bob</b>, <b>/kick Bob</b>, <b>/announce Hello!</b>, <b>/clear</b>, <b>/users</b>. Live events: <b>/event meteor 30 The Meteor</b>, <b>/event storm 30 The Storm</b> or <b>/event invasion 30 The Invasion</b>. Everyone sees a full-screen show, then the board spins and online wins pay double coins for 2 minutes. The event title stays as a season badge for everyone. Stop it with <b>/event stop</b>.</div>
+        <div class="lb-note">Type <b>/help</b> to see all commands. Examples: <b>/coins Bob 100</b>, <b>/coins all 50</b>, <b>/elo Bob 1200</b>, <b>/rename Bob Bobby</b>, <b>/ban Bob rude name</b>, <b>/unban Bob</b>, <b>/kick Bob</b>, <b>/announce Hello!</b>, <b>/clear</b>, <b>/users</b>. Live events: <b>/event pieces 30 The Pieces Awake</b>, <b>/event meteor 30 The Meteor</b>, <b>/event storm 30 The Storm</b> or <b>/event invasion 30 The Invasion</b>. Everyone sees a full-screen show, then the board spins and online wins pay double coins for 2 minutes. The event title stays as a season badge for everyone. Stop it with <b>/event stop</b>.</div>
         <div class="card-title" style="margin-top:18px"><span>&#9993; Ban email (Brevo)</span></div>
         <div class="admin-row">
           <input id="mailKeyInput" class="name-input" type="password" maxlength="200" placeholder="Brevo API key" autocomplete="off">
@@ -639,6 +666,7 @@
     const announceInputEl = $('announceInput'), announceSendEl = $('announceSend'), announceClearEl = $('announceClear'), adminUsersEl = $('adminUsers');
     const announceHideEl = $('announceHide'), boardGateEl = $('boardGate'), gateSignupEl = $('gateSignup'), gateLoginEl = $('gateLogin');
     const evOverlay = $('eventOverlay'), evBadge = $('evBadge'), evTitle = $('evTitle'), evCount = $('evCount'), evSub = $('evSub'), evCloseBtn = $('evClose'), evScene = $('evScene'), seasonBadge = $('seasonBadge');
+    const pieceShowEl = $('pieceShow'), evCaption = $('evCaption'), evCaptionText = $('evCaptionText'), evCapClose = $('evCapClose');
     const cmdInputEl = $('cmdInput'), cmdRunEl = $('cmdRun'), cmdOutEl = $('cmdOut');
     const banReasonInputEl = $('banReasonInput');
     const mailKeyEl = $('mailKeyInput'), mailFromEl = $('mailFromInput'), mailSaveEl = $('mailSave'), mailStatusEl = $('mailStatus');
@@ -2080,7 +2108,7 @@
     }
     /* Live event show: full screen scene during the countdown, then a live moment. */
     let currentEvent = null, eventTimer = null, eventHiddenId = null, eventLastFlip = 0, eventBoomDone = '', currentSeason = null;
-    const EVENT_TYPES = ['meteor', 'storm', 'invasion'];
+    const EVENT_TYPES = ['pieces', 'meteor', 'storm', 'invasion'];
     function hideEventOverlay() {
       evOverlay.classList.add('hidden');
       evOverlay.classList.remove('live', 'ev-boom', 'meteor', 'storm', 'invasion');
@@ -2088,11 +2116,12 @@
       evScene.innerHTML = '';
       evOverlay.dataset.confettiId = '';
       evOverlay.dataset.evId = '';
+      stopPiecesEvent();
     }
     function setSeason(s) {
       const t = s && s.title ? String(s.title) : '';
       currentSeason = s || null;
-      document.body.classList.remove('evtype-meteor', 'evtype-storm', 'evtype-invasion');
+      document.body.classList.remove('evtype-meteor', 'evtype-storm', 'evtype-invasion', 'evtype-pieces');
       if (!t) { seasonBadge.classList.add('hidden'); return; }
       const type = EVENT_TYPES.indexOf(s.type) >= 0 ? s.type : 'meteor';
       seasonBadge.textContent = '\u26A1 ' + t;
@@ -2169,6 +2198,7 @@
       const now = Date.now();
       const live = now >= ev.startsAt;
       const type = EVENT_TYPES.indexOf(ev.type) >= 0 ? ev.type : 'meteor';
+      if (type === 'pieces') { renderPiecesEvent(ev, now, live); return; }
       if (evOverlay.dataset.evId !== ev.id + type) { evOverlay.dataset.evId = ev.id + type; buildEventScene(type); }
       document.body.classList.toggle('event-live', live);
       document.body.classList.toggle('event-meteor', live && type === 'meteor');
@@ -2209,7 +2239,7 @@
       currentEvent = ev || null;
       if (eventTimer) { clearInterval(eventTimer); eventTimer = null; }
       if (!currentEvent) {
-        document.body.classList.remove('event-live', 'event-meteor', 'event-storm', 'event-invasion');
+        document.body.classList.remove('event-live', 'event-meteor', 'event-storm', 'event-invasion', 'event-pieces');
         hideEventOverlay();
         return;
       }
@@ -2218,7 +2248,7 @@
         if (!cur) { clearInterval(eventTimer); eventTimer = null; return; }
         if (Date.now() >= cur.endsAt) {
           clearInterval(eventTimer); eventTimer = null; currentEvent = null;
-          document.body.classList.remove('event-live', 'event-meteor', 'event-storm', 'event-invasion');
+          document.body.classList.remove('event-live', 'event-meteor', 'event-storm', 'event-invasion', 'event-pieces');
           hideEventOverlay();
           return;
         }
@@ -2226,6 +2256,91 @@
       }, 250);
       renderEventNow();
     }
+    /* The "pieces" event: the real pieces wake up, then leap off the board at the screen. */
+    let piecesDone = '', piecesTimers = [];
+    function clearPiecesTimers() { while (piecesTimers.length) clearTimeout(piecesTimers.pop()); }
+    function stopPiecesEvent() {
+      clearPiecesTimers();
+      if (pieceShowEl) pieceShowEl.innerHTML = '';
+      if (pieceShowEl) pieceShowEl.classList.remove('ev-slam');
+      if (boardEl) boardEl.classList.remove('awake', 'evicted');
+      if (evCaption) evCaption.classList.add('hidden');
+    }
+    function renderPiecesEvent(ev, now, live) {
+      document.body.classList.toggle('event-live', live);
+      document.body.classList.toggle('event-pieces', live);
+      document.body.classList.remove('event-meteor', 'event-storm', 'event-invasion');
+      if (eventHiddenId === ev.id) {
+        evCaption.classList.add('hidden');
+        boardEl.classList.remove('awake');
+        return;
+      }
+      if (!live) {
+        boardEl.classList.add('awake');
+        evCaption.classList.remove('hidden');
+        evCaptionText.textContent = '\uD83D\uDC51 ' + ev.title + ' \u2014 the pieces are waking up... ' + Math.max(1, Math.ceil((ev.startsAt - now) / 1000));
+        return;
+      }
+      boardEl.classList.remove('awake');
+      if (now - eventLastFlip > 8000) { eventLastFlip = now; flipped = !flipped; render(); }
+      if (piecesDone === ev.id) return;
+      piecesDone = ev.id;
+      if (now - ev.startsAt < 9000) {
+        runPiecesLeap(ev);
+      } else {
+        evCaption.classList.remove('hidden');
+        evCaptionText.textContent = '\uD83D\uDC51 LIVE: ' + ev.title + ' \u2014 the pieces are awake!';
+        piecesTimers.push(setTimeout(function () { if (currentEvent && currentEvent.id === ev.id) evCaption.classList.add('hidden'); }, 7000));
+      }
+    }
+    function runPiecesLeap(ev) {
+      const pieces = Array.prototype.slice.call(boardEl.querySelectorAll('.piece'));
+      const vw = window.innerWidth, vh = window.innerHeight;
+      boardEl.classList.add('evicted');
+      evCaption.classList.remove('hidden');
+      evCaptionText.textContent = '\uD83D\uDC51 LIVE: ' + ev.title;
+      pieces.forEach(function (el) {
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        const cs = window.getComputedStyle(el);
+        const c = document.createElement('span');
+        c.className = el.className + ' ev-leaper';
+        c.textContent = el.textContent;
+        c.style.left = r.left + 'px';
+        c.style.top = r.top + 'px';
+        c.style.fontSize = cs.fontSize;
+        c.style.color = cs.color;
+        c.style.webkitTextStroke = cs.webkitTextStroke;
+        const tx = vw * (0.05 + Math.random() * 0.85);
+        const ty = vh * (0.52 + Math.random() * 0.34);
+        c.style.setProperty('--dx', (tx - r.left - r.width / 2) + 'px');
+        c.style.setProperty('--dy', (ty - r.top - r.height / 2) + 'px');
+        c.style.setProperty('--s', (3.4 + Math.random() * 3.6).toFixed(2));
+        c.style.setProperty('--rot', Math.round(-18 + Math.random() * 36) + 'deg');
+        c.style.setProperty('--dur', (1.9 + Math.random() * 0.8).toFixed(2) + 's');
+        c.style.setProperty('--delay', (Math.random() * 0.45).toFixed(2) + 's');
+        pieceShowEl.appendChild(c);
+      });
+      piecesTimers.push(setTimeout(function () {
+        pieceShowEl.classList.add('ev-slam');
+        piecesTimers.push(setTimeout(function () { pieceShowEl.classList.remove('ev-slam'); spawnEventConfetti(); }, 800));
+      }, 2400));
+      piecesTimers.push(setTimeout(function () {
+        Array.prototype.forEach.call(pieceShowEl.children, function (c) { c.classList.add('ev-home'); });
+        evCaptionText.textContent = '\uD83D\uDC51 ' + ev.title + ' \u2014 the pieces are back on the board!';
+        piecesTimers.push(setTimeout(function () {
+          pieceShowEl.innerHTML = '';
+          boardEl.classList.remove('evicted');
+        }, 900));
+      }, 7000));
+      piecesTimers.push(setTimeout(function () {
+        if (currentEvent && currentEvent.id === ev.id) evCaption.classList.add('hidden');
+      }, 12000));
+    }
+    if (evCapClose) evCapClose.addEventListener('click', function () {
+      if (currentEvent) eventHiddenId = currentEvent.id;
+      stopPiecesEvent();
+    });
     if (evCloseBtn) evCloseBtn.addEventListener('click', function () {
       if (currentEvent) eventHiddenId = currentEvent.id;
       hideEventOverlay();
