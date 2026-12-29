@@ -2106,7 +2106,7 @@
       }
     }
     /* Live event show: full screen scene during the countdown, then a live moment. */
-    let currentEvent = null, eventTimer = null, eventHiddenId = null, eventLastFlip = 0, eventBoomDone = '', currentSeason = null, eventAutoHidden = '', eventReloading = false;
+    let currentEvent = null, eventTimer = null, eventHiddenId = null, eventLastFlip = 0, eventBoomDone = '', currentSeason = null, eventAutoHidden = '', eventReloading = false, eventViewDone = '';
     const EVENT_TYPES = ['pieces', 'meteor', 'storm', 'invasion'];
     function hideEventOverlay() {
       evOverlay.classList.add('hidden');
@@ -2206,6 +2206,12 @@
         return;
       }
       const type = ev.type || 'meteor';
+      /* When the event goes live, jump to the board for every event type. */
+      if (live && eventViewDone !== ev.id) {
+        eventViewDone = ev.id;
+        showView('play');
+        try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
+      }
       if (type === 'pieces') { renderPiecesEvent(ev, now, live); return; }
       document.body.classList.toggle('event-live', live);
       document.body.classList.toggle('event-meteor', live && type === 'meteor');
