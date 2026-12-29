@@ -284,6 +284,22 @@
   .cmd-out:empty { display: none; }
   .ban-text { font-size: 16px; line-height: 1.5; color: #ffd7d7; font-weight: 700; margin: 6px 0 4px; white-space: pre-wrap; }
 
+  /* Live event takeover */
+  #eventOverlay { position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; overflow: hidden; color: #fff; background: linear-gradient(135deg, #14082f, #6d28d9 40%, #db2777 70%, #f59e0b); background-size: 300% 300%; animation: evShift 6s ease-in-out infinite alternate; }
+  #eventOverlay.live { background: linear-gradient(135deg, #0ea5e9, #a21caf 40%, #f43f5e 70%, #facc15); background-size: 300% 300%; }
+  @keyframes evShift { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
+  .ev-badge { position: relative; z-index: 2; display: inline-block; padding: 6px 16px; border-radius: 999px; background: #ff2d6f; font-weight: 900; letter-spacing: 2px; font-size: 14px; box-shadow: 0 0 24px rgba(255, 45, 111, .8); animation: evPulse 1.2s ease-in-out infinite; }
+  .ev-title { position: relative; z-index: 2; font-size: clamp(28px, 7vw, 68px); font-weight: 900; margin: 14px 0 6px; text-shadow: 0 6px 30px rgba(0, 0, 0, .55); line-height: 1.05; max-width: 900px; }
+  .ev-count { position: relative; z-index: 2; font-size: clamp(60px, 20vw, 190px); font-weight: 900; line-height: 1; text-shadow: 0 0 40px rgba(255, 255, 255, .55), 0 10px 40px rgba(0, 0, 0, .5); animation: evPulse 1s ease-in-out infinite; }
+  .ev-sub { position: relative; z-index: 2; font-size: clamp(15px, 2.6vw, 22px); font-weight: 700; margin-top: 10px; max-width: 720px; text-shadow: 0 3px 14px rgba(0, 0, 0, .5); }
+  .ev-close { position: relative; z-index: 2; margin-top: 22px; }
+  .ev-confetti { position: absolute; top: -40px; pointer-events: none; opacity: .95; animation-name: evFall; animation-timing-function: linear; animation-iteration-count: infinite; }
+  @keyframes evFall { from { transform: translateY(-40px) rotate(0deg); } to { transform: translateY(112vh) rotate(360deg); } }
+  @keyframes evPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+  body.event-live .board-wrap { box-shadow: 0 0 0 3px #ffd166, 0 0 44px rgba(255, 209, 102, .85); }
+  body.event-live .status { background: linear-gradient(135deg, #ffd166, #ff9a3d); color: #2a1400; border-color: #ffd166; }
+  @media (prefers-reduced-motion: reduce) { #eventOverlay, .ev-badge, .ev-count { animation: none; } .ev-confetti { display: none; } }
+
   footer { position: relative; z-index: 2; text-align: center; color: #9d8bd6; font-size: 12px; padding: 0 20px 26px; }
 
   @media (max-width: 900px) {
@@ -328,6 +344,14 @@
     <span class="announce-tag">&#128227; Announcement</span>
     <span id="announceText"></span>
     <button type="button" id="announceHide" class="banner-x" title="Hide this banner" aria-label="Hide this banner">&times;</button>
+  </div>
+
+  <div id="eventOverlay" class="hidden" role="dialog" aria-live="assertive" aria-label="Live event">
+    <div id="evBadge" class="ev-badge">GET READY</div>
+    <div id="evTitle" class="ev-title"></div>
+    <div id="evCount" class="ev-count"></div>
+    <div id="evSub" class="ev-sub"></div>
+    <button id="evClose" class="btn btn-primary ev-close" type="button">Close</button>
   </div>
 
   <main>
@@ -454,7 +478,7 @@
           <button id="cmdRun" class="btn btn-primary" type="button">Run</button>
         </div>
         <pre id="cmdOut" class="cmd-out"></pre>
-        <div class="lb-note">Type <b>/help</b> to see all commands. Examples: <b>/coins Bob 100</b>, <b>/coins all 50</b>, <b>/elo Bob 1200</b>, <b>/rename Bob Bobby</b>, <b>/ban Bob rude name</b>, <b>/unban Bob</b>, <b>/kick Bob</b>, <b>/announce Hello!</b>, <b>/clear</b>, <b>/users</b>.</div>
+        <div class="lb-note">Type <b>/help</b> to see all commands. Examples: <b>/coins Bob 100</b>, <b>/coins all 50</b>, <b>/elo Bob 1200</b>, <b>/rename Bob Bobby</b>, <b>/ban Bob rude name</b>, <b>/unban Bob</b>, <b>/kick Bob</b>, <b>/announce Hello!</b>, <b>/clear</b>, <b>/users</b>. Live event: <b>/event 30 120 The Coin Storm</b> starts a countdown for 30 seconds, then the event is live for 120 seconds. Everyone sees a full-screen countdown and confetti. During the event, online wins pay double coins and every player gets 25 coins once. Stop it with <b>/event stop</b>.</div>
         <div class="card-title" style="margin-top:18px"><span>&#9993; Ban email (Brevo)</span></div>
         <div class="admin-row">
           <input id="mailKeyInput" class="name-input" type="password" maxlength="200" placeholder="Brevo API key" autocomplete="off">
@@ -593,6 +617,7 @@
     const tabAdmin = $('tabAdmin'), viewAdmin = $('viewAdmin'), announceBarEl = $('announceBar'), announceTextEl = $('announceText');
     const announceInputEl = $('announceInput'), announceSendEl = $('announceSend'), announceClearEl = $('announceClear'), adminUsersEl = $('adminUsers');
     const announceHideEl = $('announceHide'), boardGateEl = $('boardGate'), gateSignupEl = $('gateSignup'), gateLoginEl = $('gateLogin');
+    const evOverlay = $('eventOverlay'), evBadge = $('evBadge'), evTitle = $('evTitle'), evCount = $('evCount'), evSub = $('evSub'), evCloseBtn = $('evClose');
     const cmdInputEl = $('cmdInput'), cmdRunEl = $('cmdRun'), cmdOutEl = $('cmdOut');
     const banReasonInputEl = $('banReasonInput');
     const mailKeyEl = $('mailKeyInput'), mailFromEl = $('mailFromInput'), mailSaveEl = $('mailSave'), mailStatusEl = $('mailStatus');
@@ -1581,6 +1606,9 @@
       es.addEventListener('announce', function (e) {
         try { setAnnouncement(JSON.parse(e.data).text || ''); } catch (err) { /* ignore */ }
       });
+      es.addEventListener('event', function (e) {
+        try { const d = JSON.parse(e.data); setEvent(d && d.event); } catch (err) { /* ignore */ }
+      });
       es.addEventListener('banned', function (e) {
         let reason = '';
         try { reason = JSON.parse(e.data).reason || ''; } catch (err) { /* ignore */ }
@@ -2029,6 +2057,75 @@
         announceBarEl.classList.add('hidden');
       }
     }
+    /* Live event show: full screen countdown, then a live moment. */
+    let currentEvent = null, eventTimer = null, eventHiddenId = null;
+    function hideEventOverlay() {
+      evOverlay.classList.add('hidden');
+      evOverlay.classList.remove('live');
+      evOverlay.querySelectorAll('.ev-confetti').forEach(function (n) { n.remove(); });
+      evOverlay.dataset.confettiId = '';
+    }
+    function spawnEventConfetti() {
+      evOverlay.querySelectorAll('.ev-confetti').forEach(function (n) { n.remove(); });
+      const set = ['\u265F\uFE0F', '\u265E', '\u265C', '\u265B', '\u2B50', '\u2728', '\uD83D\uDD25', '\uD83C\uDF89', '\uD83E\uDE99', '\uD83D\uDC8E'];
+      for (let i = 0; i < 28; i++) {
+        const s = document.createElement('span');
+        s.className = 'ev-confetti';
+        s.textContent = set[i % set.length];
+        s.style.left = Math.round(Math.random() * 96) + '%';
+        s.style.animationDuration = (3 + Math.random() * 4).toFixed(2) + 's';
+        s.style.animationDelay = (-Math.random() * 4).toFixed(2) + 's';
+        s.style.fontSize = (16 + Math.round(Math.random() * 22)) + 'px';
+        evOverlay.appendChild(s);
+      }
+    }
+    function renderEventNow() {
+      const ev = currentEvent;
+      if (!ev) { hideEventOverlay(); return; }
+      const now = Date.now();
+      const live = now >= ev.startsAt;
+      document.body.classList.toggle('event-live', live);
+      if (eventHiddenId === ev.id) { hideEventOverlay(); return; }
+      evOverlay.classList.remove('hidden');
+      evOverlay.classList.toggle('live', live);
+      evTitle.textContent = ev.title;
+      if (!live) {
+        const left = Math.max(1, Math.ceil((ev.startsAt - now) / 1000));
+        evBadge.textContent = 'GET READY';
+        evCount.textContent = String(left);
+        evSub.textContent = 'A live event starts in ' + left + ' second' + (left === 1 ? '' : 's') + '. Stay on the site!';
+      } else {
+        evBadge.textContent = 'LIVE NOW';
+        evCount.textContent = 'LIVE';
+        evSub.textContent = 'Double coins on online wins while the event is live!' + (ev.gift ? ' Every player gets ' + ev.gift + ' coins!' : '');
+        if (evOverlay.dataset.confettiId !== ev.id) { evOverlay.dataset.confettiId = ev.id; spawnEventConfetti(); }
+      }
+    }
+    function setEvent(ev) {
+      currentEvent = ev || null;
+      if (eventTimer) { clearInterval(eventTimer); eventTimer = null; }
+      if (!currentEvent) {
+        document.body.classList.remove('event-live');
+        hideEventOverlay();
+        return;
+      }
+      eventTimer = setInterval(function () {
+        const cur = currentEvent;
+        if (!cur) { clearInterval(eventTimer); eventTimer = null; return; }
+        if (Date.now() >= cur.endsAt) {
+          clearInterval(eventTimer); eventTimer = null; currentEvent = null;
+          document.body.classList.remove('event-live');
+          hideEventOverlay();
+          return;
+        }
+        renderEventNow();
+      }, 250);
+      renderEventNow();
+    }
+    if (evCloseBtn) evCloseBtn.addEventListener('click', function () {
+      if (currentEvent) eventHiddenId = currentEvent.id;
+      hideEventOverlay();
+    });
     async function sendAnnouncement(text) {
       try {
         const r = await api('/api/admin/announce', { body: { text: text || '' } });
@@ -2331,7 +2428,7 @@
         if (vr) vr.classList.add('hidden');
       } else ttsMode = 'browser';
     }).catch(function () { ttsMode = 'browser'; });
-    fetch('/api/site').then(r => r.json()).then(function (j) { setAnnouncement((j && j.announcement) || ''); }).catch(function () { /* ignore */ });
+    fetch('/api/site').then(r => r.json()).then(function (j) { setAnnouncement((j && j.announcement) || ''); setEvent((j && j.event) || null); }).catch(function () { /* ignore */ });
     try {
       const banMsg = localStorage.getItem('ga_ban_msg');
       if (banMsg !== null) { localStorage.removeItem('ga_ban_msg'); showBanNotice(banMsg); }
