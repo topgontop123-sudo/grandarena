@@ -5,12 +5,14 @@
   "description": "GrandArena chess with Coach Jay: bots, coach, Elo, accounts and online play.",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "bot": "node discord/application-bot.mjs"
   },
   "engines": {
     "node": ">=18"
   },
   "dependencies": {
+    "discord.js": "^14.29.0",
     "msedge-tts": "^2.1.1"
   }
 }

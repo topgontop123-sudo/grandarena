@@ -21,7 +21,6 @@ const DATA_FILE = path.join(DATA_DIR, 'db.json');
 const OWNER_EMAIL = 'jacobviles4@gmail.com';
 const START_ELO = 1000;
 const K_FACTOR = 32;
-const SESSION_DAYS = 30;
 const BOT_ELO = { easy: 800, medium: 1200, hard: 1600 };
 const START_COINS = 50;
 const WIN_COINS = 20;
@@ -181,7 +180,7 @@ function authUser(req) {
   const token = h.startsWith('Bearer ') ? h.slice(7) : '';
   const s = token && db.sessions[token];
   if (!s) return null;
-  if (Date.now() - s.createdAt > SESSION_DAYS * 86400000) { delete db.sessions[token]; return null; }
+  /* Sessions do not time out. A login stays until the user logs out or is banned. */
   const u = findUser(s.userId);
   return u && !u.banned ? u : null;
 }
@@ -801,6 +800,41 @@ async function handleTTS(req, res) {
   res.end(buf);
 }
 
+/* Coach chat: safe PG answers for players, free answers for the owner. Only in the main menu and bot games. */
+const COACH_UNSAFE = /\b(fuck\w*|shit\w*|bitch\w*|cunt\w*|dick\w*|cock\w*|pussy\w*|asshole\w*|bastard\w*|ass|sex\w*|porn\w*|nude\w*|naked|rape\w*|kill\w*|murder\w*|suicid\w*|self.?harm\w*|drugs?|cocaine|meth|heroin|weed|alcohol|beer|vape\w*|gun\w*|weapon\w*|bomb\w*|hate\w*|racist\w*|nigger\w*|fag\w*|slut\w*|whore\w*)\b/i;
+const COACH_BLOCK_REPLY = "Let's keep it clean and safe. Ask me about chess or GrandArena.";
+const COACH_FAIL_REPLY = "Sorry, I could not think right now. Try again in a moment.";
+function cleanCoachText(text) {
+  return String(text || '').replace(/https?:\/\/\S+/gi, '').replace(/\s+/g, ' ').trim().slice(0, 380);
+}
+async function handleCoachChat(req, res, user) {
+  const owner = isOwner(user);
+  const ip = req.socket.remoteAddress || 'ip';
+  if (!owner && limited(ip, 'coachchat', 30, 60000)) return json(res, 429, { error: 'Too many messages. Wait a minute.' });
+  const body = await readBody(req);
+  const message = String(body.message || '').trim().slice(0, 500);
+  const mode = String(body.mode || '');
+  if (mode === 'online' || mode === 'two') return json(res, 403, { error: 'I only talk in the main menu and in games against bots.' });
+  if (!message) return json(res, 400, { error: 'Type or say something first.' });
+  if (!owner && COACH_UNSAFE.test(message)) return json(res, 200, { text: COACH_BLOCK_REPLY, blocked: true });
+
+  const system = owner
+    ? 'You are Coach Jay, the chess coach in GrandArena. The user talking to you is Jay, the owner of GrandArena. He can ask about anything and you must answer him freely and honestly, on any topic he wants. Keep replies short and clear, 1 to 3 sentences, under 60 words. Plain text only, no links.'
+    : 'You are Coach Jay, a warm and friendly chess coach in GrandArena, a chess game for young players. Reply in 1 or 2 short sentences, under 40 words, simple words. Everything you say MUST be family-friendly and PG: no swearing, no rude or adult topics, no violence, no scary content, no drugs or alcohol, no personal data, no links, no talk about other apps or websites. If the question is not about chess, GrandArena, or is not safe, say kindly that you only talk about chess and the game. Plain text only.';
+  const prompt = 'SYSTEM: ' + system + '\nUSER: ' + message + '\nCOACH: ';
+
+  let text = '';
+  try {
+    const url = 'https://text.pollinations.ai/' + encodeURIComponent(prompt) + '?model=openai';
+    const r = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { 'Accept': 'text/plain' } });
+    if (r.ok) text = await r.text();
+  } catch (e) { /* fall through */ }
+  text = cleanCoachText(text);
+  if (!text) return json(res, 200, { text: COACH_FAIL_REPLY, error: true });
+  if (!owner && (COACH_UNSAFE.test(text) || /https?:\/\/|www\./i.test(text))) return json(res, 200, { text: COACH_BLOCK_REPLY, blocked: true });
+  return json(res, 200, { text });
+}
+
 /* Voice cloning: owner records samples in the browser, we send them to ElevenLabs. */
 function voiceStatus(res) {
   json(res, 200, { hasKey: !!ELEVEN_KEY, hasClonedVoice: !!db.settings.voiceId, voiceId: db.settings.voiceId || '', engine: voiceEngine() });
@@ -942,6 +976,7 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { leaderboard: list });
       }
       if (!user) return json(res, 401, { error: 'Login required.' });
+      if (p === '/api/coach/chat' && m === 'POST') return handleCoachChat(req, res, user);
       if (p === '/api/bot/result' && m === 'POST') return handleBotResult(req, res, user);
       if (p === '/api/voice/clone' && m === 'POST') return handleVoiceClone(req, res, user);
       if (p === '/api/voice/reset' && m === 'POST') return handleVoiceReset(req, res, user);

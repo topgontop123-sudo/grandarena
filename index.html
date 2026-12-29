@@ -209,7 +209,15 @@
   .lb-empty { text-align: center; padding: 34px 10px; color: #c9baf5; line-height: 1.6; }
   .lb-note { margin-top: 12px; font-size: 12px; color: #a996e6; line-height: 1.5; }
 
-  /* Auth modal */
+      /* Coach chat */
+    .coach-ask { display: flex; gap: 8px; margin-top: 10px; }
+    .coach-ask input { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 14px; border: 1px solid #4a3a7a; background: #140a35; color: #fdf7ff; font: inherit; font-size: 15px; }
+    .coach-ask input::placeholder { color: #a996e6; }
+    .coach-ask .btn { white-space: nowrap; }
+    .coach-ask .btn.listening { background: #ff5f9e; color: #2a0620; }
+    .coach-msg.coach-you { opacity: 0.7; font-style: italic; }
+
+    /* Auth modal */
   .modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(8, 4, 24, .72); backdrop-filter: blur(5px); }
   .modal-card { position: relative; width: 100%; max-width: 380px; background: linear-gradient(160deg, #33168a, #180d44); border: 1px solid rgba(255, 255, 255, .2); border-radius: 20px; padding: 20px; box-shadow: 0 24px 60px rgba(0, 0, 0, .6); }
   .modal-x { position: absolute; top: 10px; right: 12px; border: none; background: transparent; color: #cfc2f5; font-size: 24px; cursor: pointer; line-height: 1; }
@@ -371,6 +379,12 @@
               <select id="voiceSel" aria-label="Coach voice"></select>
             </div>
             <div id="voiceNote" class="voice-note hidden">Natural voice is on.</div>
+            <div class="coach-ask">
+              <input id="coachAskInput" type="text" maxlength="300" placeholder="Ask Coach Jay anything..." autocomplete="off" aria-label="Ask Coach Jay">
+              <button id="coachAskSend" class="btn btn-primary small" type="button">Ask</button>
+              <button id="coachAskMic" class="btn btn-ghost small" type="button" title="Talk to Coach Jay" aria-label="Talk to Coach Jay">&#127908;</button>
+            </div>
+            <div id="coachAskNote" class="voice-note hidden"></div>
           </div>
 
           <div class="card">
@@ -563,6 +577,7 @@
     const movesEl = $('moves'), feedEl = $('coachFeed'), capYouEl = $('capYou'), capBotEl = $('capBot');
     const capYouLabelEl = $('capYouLabel'), capBotLabelEl = $('capBotLabel');
     const voiceSel = $('voiceSel'), voiceToggle = $('voiceToggle'), voiceNoteEl = $('voiceNote');
+    const coachAskInput = $('coachAskInput'), coachAskSend = $('coachAskSend'), coachAskMic = $('coachAskMic'), coachAskNote = $('coachAskNote');
     const coachFace = $('coachFace'), hintBtn = $('hintBtn'), explainBtn = $('explainBtn'), newGameBtn = $('newGame');
     const diffBtns = Array.from(document.querySelectorAll('[data-diff]'));
     const colorBtns = Array.from(document.querySelectorAll('[data-color]'));
@@ -643,7 +658,12 @@
     function handleAuthLost() {
       clearLocalLogin('Your login expired. Please log in again.');
       const now = Date.now();
-      if (now - authLostAt > 5000) { authLostAt = now; coachSay('Your login expired. Please log in again.', { mood: 'calm' }); }
+      if (now - authLostAt > 5000) {
+        authLostAt = now;
+        coachSay('Your login expired. Please log in again.', { mood: 'calm' });
+        openAuth('login');
+        authErrorEl.textContent = 'Your login expired. Please log in again.';
+      }
     }
     /* Keep two open tabs in sync: if one tab logs in or out, the other follows. */
     window.addEventListener('storage', function (e) {
@@ -1078,7 +1098,7 @@
     /* ------------------------------------------------------------ */
     function onSquareClick(ev) {
       const i = Number(ev.currentTarget.dataset.i);
-      if (!account) { openAuth('signup'); return; }
+      if (!account) { openAuth('login'); return; }
       if (mode === 'online') {
         if (!onlineGame || onlineGame.status !== 'active' || onlineBusy) return;
         if (state.turn !== onlineGame.yourColor) { setStatus('Wait for your turn.'); render(); return; }
@@ -1243,7 +1263,7 @@
     }
 
     function giveHint() {
-      if (!account) { openAuth('signup'); return; }
+      if (!account) { openAuth('login'); return; }
       if (mode === 'online') { coachSay('I stay quiet during online games. We keep those fair.', { mood: 'calm' }); return; }
       if (gameOver) { coachSay('This game is over. Start a new game for a hint.', { mood: 'calm' }); return; }
       if (thinking) { coachSay('Hold on, I am still thinking about my move.', { mood: 'think' }); return; }
@@ -1265,7 +1285,7 @@
     }
 
     function explainPosition() {
-      if (!account) { openAuth('signup'); return; }
+      if (!account) { openAuth('login'); return; }
       if (mode === 'online') { coachSay('I stay quiet during online games. We keep those fair.', { mood: 'calm' }); return; }
       computeEval();
       let text = evalTalk(evalCp);
@@ -1688,6 +1708,7 @@
     /* ------------------------------------------------------------ */
     function showView(name) {
       if (name === 'admin' && !(account && account.owner)) name = 'play';
+      if (name !== 'play' && typeof stopCoachMic === 'function') stopCoachMic();
       tabPlay.classList.toggle('active', name === 'play');
       tabBoard.classList.toggle('active', name === 'board');
       tabShop.classList.toggle('active', name === 'shop');
@@ -1705,7 +1726,7 @@
     tabShop.addEventListener('click', function () { showView('shop'); });
     tabAdmin.addEventListener('click', function () { showView('admin'); });
 
-    newGameBtn.addEventListener('click', function () { if (!account) { openAuth('signup'); return; } newGame(true); });
+    newGameBtn.addEventListener('click', function () { if (!account) { openAuth('login'); return; } newGame(true); });
     gateSignupEl.addEventListener('click', function () { openAuth('signup'); });
     gateLoginEl.addEventListener('click', function () { openAuth('login'); });
     announceHideEl.addEventListener('click', function () { announceBarEl.classList.add('hidden'); });
@@ -1741,6 +1762,16 @@
     authModal.addEventListener('click', function (e) { if (e.target === authModal) closeAuth(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeAuth(); closeVoiceStudio(); } });
     authForm.addEventListener('submit', submitAuth);
+    coachAskSend.addEventListener('click', function () {
+      const v = coachAskInput.value.trim();
+      if (!v) return;
+      coachAskInput.value = '';
+      askCoach(v);
+    });
+    coachAskInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); coachAskSend.click(); }
+    });
+    coachAskMic.addEventListener('click', toggleCoachMic);
     voiceStudioBtn.addEventListener('click', openVoiceStudio);
     voiceClose.addEventListener('click', closeVoiceStudio);
     voiceModal.addEventListener('click', function (e) { if (e.target === voiceModal) closeVoiceStudio(); });
@@ -2122,6 +2153,95 @@
         coachSay(id ? 'Hat on! Look at your pieces on the board.' : 'Hat removed.', { mood: 'happy' });
         await loadShop();
       } catch (e) { coachSay(e.message, { mood: 'wow' }); }
+    }
+
+    /* ------------------------------------------------------------ */
+    /* Talk to Coach Jay (text or voice). Only in the main menu    */
+    /* and in games against bots. Never during online or 2-player. */
+    /* ------------------------------------------------------------ */
+    let coachAsking = false, coachRec = null, coachListening = false;
+    function coachChatAllowed() { return mode !== 'online' && mode !== 'two' && !onlineGame; }
+    function coachChatBlockedMessage() {
+      return (mode === 'online' || onlineGame)
+        ? 'I cannot talk during online games. We keep those fair.'
+        : 'I only talk in the main menu and in games against bots.';
+    }
+    function setCoachAskNote(msg) {
+      if (!coachAskNote) return;
+      if (!msg) { coachAskNote.textContent = ''; coachAskNote.classList.add('hidden'); return; }
+      coachAskNote.textContent = msg; coachAskNote.classList.remove('hidden');
+    }
+    function addYouLine(text) {
+      const item = document.createElement('div');
+      item.className = 'coach-msg coach-you';
+      const span = document.createElement('span');
+      span.textContent = 'You: ' + text;
+      item.appendChild(span);
+      feedEl.appendChild(item);
+      while (feedEl.children.length > 24) feedEl.removeChild(feedEl.firstChild);
+      feedEl.scrollTop = feedEl.scrollHeight;
+    }
+    async function askCoach(text) {
+      const msg = String(text || '').trim();
+      if (!msg) return;
+      if (!account) { openAuth('login'); return; }
+      if (!coachChatAllowed()) { coachSay(coachChatBlockedMessage(), { mood: 'calm' }); return; }
+      if (coachAsking) return;
+      coachAsking = true; coachAskSend.disabled = true; setCoachAskNote('Coach is thinking...');
+      addYouLine(msg);
+      try {
+        const r = await api('/api/coach/chat', { body: { message: msg, mode: onlineGame ? 'online' : mode } });
+        setCoachAskNote('');
+        coachSay(r.text, { mood: r.blocked ? 'calm' : 'happy' });
+      } catch (e) {
+        setCoachAskNote('');
+        coachSay(e.message, { mood: 'calm' });
+      } finally {
+        coachAsking = false; coachAskSend.disabled = false;
+      }
+    }
+    function stopCoachMic() {
+      const rec = coachRec;
+      coachRec = null; coachListening = false;
+      if (rec) { try { rec.onend = null; rec.stop(); } catch (e) { /* ignore */ } }
+      if (coachAskMic) coachAskMic.classList.remove('listening');
+    }
+    function toggleCoachMic() {
+      if (coachListening) { stopCoachMic(); setCoachAskNote(''); return; }
+      if (!account) { openAuth('login'); return; }
+      if (!coachChatAllowed()) { coachSay(coachChatBlockedMessage(), { mood: 'calm' }); return; }
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) { setCoachAskNote('Voice input needs Chrome or Edge. You can type your question.'); return; }
+      try {
+        const rec = new SR();
+        coachRec = rec;
+        rec.lang = 'en-US'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+        let finalText = '';
+        rec.onstart = function () { coachListening = true; coachAskMic.classList.add('listening'); setCoachAskNote('Listening... tap the mic again to stop.'); };
+        rec.onresult = function (ev) {
+          let t = '';
+          for (let i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript;
+          coachAskInput.value = t.trim();
+          if (ev.results[ev.results.length - 1].isFinal) finalText = t.trim();
+        };
+        rec.onerror = function (ev) {
+          const err = ev.error;
+          stopCoachMic();
+          if (err === 'not-allowed' || err === 'service-not-allowed') setCoachAskNote('The microphone is blocked. Allow the mic in the browser, or type your question.');
+          else if (err === 'no-speech') setCoachAskNote('I did not hear anything. Try again.');
+          else setCoachAskNote('Voice did not work. You can type your question.');
+        };
+        rec.onend = function () {
+          const wasListening = coachListening;
+          stopCoachMic();
+          const text = (finalText || coachAskInput.value || '').trim();
+          if (wasListening) setCoachAskNote('');
+          if (text) { coachAskInput.value = text; askCoach(text); }
+        };
+        rec.start();
+      } catch (e) {
+        stopCoachMic(); setCoachAskNote('Voice did not start. You can type your question.');
+      }
     }
 
     /* ------------------------------------------------------------ */
