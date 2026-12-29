@@ -2106,7 +2106,7 @@
       }
     }
     /* Live event show: full screen scene during the countdown, then a live moment. */
-    let currentEvent = null, eventTimer = null, eventHiddenId = null, eventLastFlip = 0, eventBoomDone = '', currentSeason = null;
+    let currentEvent = null, eventTimer = null, eventHiddenId = null, eventLastFlip = 0, eventBoomDone = '', currentSeason = null, eventAutoHidden = '', eventReloading = false;
     const EVENT_TYPES = ['pieces', 'meteor', 'storm', 'invasion'];
     function hideEventOverlay() {
       evOverlay.classList.add('hidden');
@@ -2120,6 +2120,10 @@
     function setSeason(s) {
       const t = s && s.title ? String(s.title) : '';
       currentSeason = s || null;
+      if (s && s.type && EVENT_TYPES.indexOf(s.type) < 0) {
+        if (!eventReloading) { eventReloading = true; location.reload(); }
+        return;
+      }
       document.body.classList.remove('evtype-meteor', 'evtype-storm', 'evtype-invasion', 'evtype-pieces');
       if (!t) { seasonBadge.classList.add('hidden'); return; }
       const type = EVENT_TYPES.indexOf(s.type) >= 0 ? s.type : 'meteor';
@@ -2196,14 +2200,24 @@
       if (!ev) { hideEventOverlay(); return; }
       const now = Date.now();
       const live = now >= ev.startsAt;
-      const type = EVENT_TYPES.indexOf(ev.type) >= 0 ? ev.type : 'meteor';
+      if (ev.type && EVENT_TYPES.indexOf(ev.type) < 0) {
+        /* This page is an old copy. Reload to get the version that can play this event. */
+        if (!eventReloading) { eventReloading = true; location.reload(); }
+        return;
+      }
+      const type = ev.type || 'meteor';
       if (type === 'pieces') { renderPiecesEvent(ev, now, live); return; }
-      if (evOverlay.dataset.evId !== ev.id + type) { evOverlay.dataset.evId = ev.id + type; buildEventScene(type); }
       document.body.classList.toggle('event-live', live);
       document.body.classList.toggle('event-meteor', live && type === 'meteor');
       document.body.classList.toggle('event-storm', live && type === 'storm');
       document.body.classList.toggle('event-invasion', live && type === 'invasion');
-      if (eventHiddenId === ev.id) { hideEventOverlay(); return; }
+      /* Close the full-screen show on its own 6 seconds after it goes live, or when someone presses Close. */
+      if (eventHiddenId === ev.id || (live && (eventAutoHidden === ev.id || now - ev.startsAt > 6000))) {
+        eventAutoHidden = ev.id;
+        hideEventOverlay();
+        return;
+      }
+      if (evOverlay.dataset.evId !== ev.id + type) { evOverlay.dataset.evId = ev.id + type; buildEventScene(type); }
       evOverlay.classList.remove('hidden');
       evOverlay.classList.toggle('live', live);
       EVENT_TYPES.forEach(function (t) { evOverlay.classList.toggle(t, t === type); });

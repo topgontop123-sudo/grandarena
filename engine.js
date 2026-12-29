@@ -338,6 +338,18 @@
     return best;
   }
 
+  // True while most big pieces still sit on their starting squares (the opening).
+  function inOpening(st) {
+    const b = st.board;
+    const back = ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'];
+    let home = 0;
+    for (let c = 0; c < 8; c++) {
+      if (b[c] === back[c]) home++;
+      if (b[56 + c] === back[c].toUpperCase()) home++;
+    }
+    return home >= 10;
+  }
+
   // depth 1 = easy, 2 = medium, 3 = hard
   function findBestMove(st, depth, randomize) {
     const moves = legalMoves(st, st.turn);
@@ -345,10 +357,25 @@
     if (randomize && Math.random() < 0.3) return moves[Math.floor(Math.random() * moves.length)];
     const ordered = orderMoves(st, moves);
     let best = null, bestScore = -Infinity, alpha = -Infinity;
+    const scored = [];
     for (const m of ordered) {
       const s = -negamax(makeMove(st, m), depth - 1, -Infinity, -alpha, 1);
+      scored.push([m, s]);
       if (s > bestScore) { bestScore = s; best = m; }
       if (s > alpha) alpha = s;
+    }
+    // In the opening, pick between several good moves so the bot does not always play the same line.
+    if (!randomize && inOpening(st)) {
+      const margin = depth >= 3 ? 20 : 25;
+      const goodOpeningMove = (m) => {
+        const p = st.board[m.from].toUpperCase();
+        if (m.flag === 'castleK' || m.flag === 'castleQ') return true;
+        if (p === 'P') { const c = colOf(m.from); return c >= 2 && c <= 5; }
+        if (p === 'N' || p === 'B') { const c = colOf(m.to); return c >= 2 && c <= 5; }
+        return false;
+      };
+      const pool = scored.filter(x => x[1] >= bestScore - margin && goodOpeningMove(x[0]));
+      if (pool.length > 1) return pool[Math.floor(Math.random() * pool.length)][0];
     }
     return best;
   }
