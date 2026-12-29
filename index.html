@@ -582,15 +582,16 @@
           </select>
         </div>
         <div class="admin-row">
-          <input id="mailKeyInput" class="name-input" type="password" maxlength="200" placeholder="API key (Mailjet: API Key, Brevo: API key)" autocomplete="off">
-          <input id="mailSecretInput" class="name-input" type="password" maxlength="200" placeholder="Mailjet Secret Key (Brevo: leave empty)" autocomplete="off">
+          <input id="mailKeyInput" class="name-input" type="password" maxlength="200" placeholder="First key (Mailjet: API Key / Brevo: API key)" autocomplete="off">
+          <input id="mailSecretInput" class="name-input" type="password" maxlength="200" placeholder="Second key (Mailjet: Secret Key / Brevo: leave empty)" autocomplete="off">
         </div>
         <div class="admin-row">
           <input id="mailFromInput" class="name-input" type="email" maxlength="120" placeholder="Your sender email">
           <button id="mailSave" class="btn btn-primary" type="button">Save email</button>
+          <button id="mailTest" class="btn btn-ghost" type="button">Send test email</button>
         </div>
         <div id="mailStatus" class="lb-note"></div>
-        <div class="lb-note"><b>No phone number? Use Mailjet.</b> It is free at mailjet.com (about 6,000 emails a month, 200 a day) and asks only for your email. Steps: (1) Make a free Mailjet account with your email. (2) In Mailjet, open Account Settings &gt; Senders &amp; Domains, click Add a sender address, type your email and press the link in the email Mailjet sends you. (3) Open API &gt; API Key Management and create a key. Paste the API Key and the Secret Key here, pick Mailjet, type your sender email and press Save email. Your signup email is already a validated sender.</div>
+        <div class="lb-note"><b>No phone number? Use Mailjet.</b> It is free at mailjet.com (about 6,000 emails a month, 200 a day) and asks only for your email. Steps: (1) Make a free Mailjet account with your email. (2) In Mailjet, open Account Settings &gt; Senders &amp; Domains, click Add a sender address, type your email and press the link in the email Mailjet sends you. (3) Open API &gt; API Key Management and create a key. Paste the <b>API Key</b> into the first key box and the <b>Secret Key</b> into the second key box, pick Mailjet, type your sender email and press Save email. Press <b>Send test email</b> to check it: the test goes to your owner email. Your signup email is already a validated sender. If you get an API key failure, copy both keys again from Mailjet (they are easy to swap), or make a new key.</div>
         <div class="lb-note">Brevo also works (free at brevo.com) but it asks for a phone check before sending. Without a working email setup, a banned player still sees the ban message on the site, but no email is sent.</div>
       </div>
     </section>
@@ -729,7 +730,7 @@
     const musicPlayerEl = $('musicPlayer'), mpTitleEl = $('mpTitle'), mpBodyEl = $('mpBody'), mpHideEl = $('mpHide');
     const banReasonInputEl = $('banReasonInput');
     const mailKeyEl = $('mailKeyInput'), mailFromEl = $('mailFromInput'), mailSaveEl = $('mailSave'), mailStatusEl = $('mailStatus');
-    const mailProviderEl = $('mailProvider'), mailSecretEl = $('mailSecretInput');
+    const mailProviderEl = $('mailProvider'), mailSecretEl = $('mailSecretInput'), mailTestEl = $('mailTest');
     const shopDayEl = $('shopDay'), shopCoinsEl = $('shopCoins'), shopTimerEl = $('shopTimer'), shopItemsEl = $('shopItems'), shopOwnedEl = $('shopOwned');
     const banModal = $('banModal'), banTitleEl = $('banTitle'), banTextEl = $('banText'), banNoteEl = $('banNote'), banCloseEl = $('banClose'), banOkEl = $('banOk');
     const authModal = $('authModal'), authForm = $('authForm'), authEmailEl = $('authEmail'), authPassEl = $('authPass');
@@ -2623,6 +2624,15 @@
         mailStatusEl.textContent = ready
           ? 'Email saved. Ban messages go out from ' + (r.from || from) + ' with ' + (r.provider === 'mailjet' ? 'Mailjet' : 'Brevo') + '.'
           : 'Saved, but email is not ready yet. Add the ' + (r.provider === 'mailjet' ? 'API key and Secret Key' : 'API key') + ' to turn on ban emails.';
+      } catch (e) { mailStatusEl.textContent = e.message; }
+    });
+    if (mailTestEl) mailTestEl.addEventListener('click', async function () {
+      mailStatusEl.textContent = 'Sending a test email...';
+      try {
+        const r = await api('/api/admin/mail/test', { body: {} });
+        mailStatusEl.textContent = r.sent
+          ? 'Test email sent to ' + r.to + ' with ' + (r.provider === 'mailjet' ? 'Mailjet' : 'Brevo') + '. Check your inbox and spam folder.'
+          : 'Test email failed. ' + (r.error || 'Unknown error.');
       } catch (e) { mailStatusEl.textContent = e.message; }
     });
 

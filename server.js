@@ -739,30 +739,48 @@ async function sendEmail(to, subject, text) {
   }
   try {
     if (cfg.provider === 'mailjet') {
-      const r = await fetch('https://api.mailjet.com/v3.1/send', {
-        method: 'POST',
-        headers: {
-          'Authorization': 'Basic ' + Buffer.from(cfg.key + ':' + cfg.secret).toString('base64'),
-          'Content-Type': 'application/json', 'Accept': 'application/json'
-        },
-        body: JSON.stringify({
-          Messages: [{
-            From: { Email: cfg.from, Name: 'GrandArena' },
-            To: [{ Email: String(to) }],
-            Subject: subject,
-            TextPart: text
-          }]
-        })
-      });
-      let j = {};
-      try { j = await r.json(); } catch (e) { /* not json */ }
-      const m = j && Array.isArray(j.Messages) ? j.Messages[0] : null;
-      const ok = r.ok && m && m.Status === 'success';
+      const trySend = async (keyVal, secVal) => {
+        const r = await fetch('https://api.mailjet.com/v3.1/send', {
+          method: 'POST',
+          headers: {
+            'Authorization': 'Basic ' + Buffer.from(keyVal + ':' + secVal).toString('base64'),
+            'Content-Type': 'application/json', 'Accept': 'application/json'
+          },
+          body: JSON.stringify({
+            Messages: [{
+              From: { Email: cfg.from, Name: 'GrandArena' },
+              To: [{ Email: String(to) }],
+              Subject: subject,
+              TextPart: text
+            }]
+          })
+        });
+        let j = {};
+        try { j = await r.json(); } catch (e) { /* not json */ }
+        return { r: r, j: j };
+      };
+      let res1 = await trySend(cfg.key, cfg.secret);
+      let ok = res1.r.ok && res1.j && Array.isArray(res1.j.Messages) && res1.j.Messages[0] && res1.j.Messages[0].Status === 'success';
+      /* If the two keys were pasted the wrong way round, try the other order once. */
+      if (!ok && res1.r.status === 401 && cfg.key && cfg.secret && cfg.key !== cfg.secret) {
+        const res2 = await trySend(cfg.secret, cfg.key);
+        const ok2 = res2.r.ok && res2.j && Array.isArray(res2.j.Messages) && res2.j.Messages[0] && res2.j.Messages[0].Status === 'success';
+        if (ok2) {
+          db.settings.mailKey = cfg.secret;
+          db.settings.mailSecret = cfg.key;
+          saveDB();
+          res1 = res2;
+          ok = true;
+        }
+      }
       if (!ok) {
-        let msg = 'Email service error ' + r.status;
+        const j = res1.j || {};
+        const m = j && Array.isArray(j.Messages) ? j.Messages[0] : null;
+        let msg = 'Email service error ' + res1.r.status;
         if (m && m.Errors && m.Errors[0] && m.Errors[0].ErrorMessage) msg = String(m.Errors[0].ErrorMessage).slice(0, 200);
         else if (j && j.ErrorMessage) msg = String(j.ErrorMessage).slice(0, 200);
         if (/sender/i.test(msg)) msg += ' Check that the sender email is a validated sender in your Mailjet account.';
+        if (res1.r.status === 401) msg += ' Check both Mailjet keys: copy the API Key into the first box and the Secret Key into the second box from Mailjet > API Key Management. Create a new API key if it still fails.';
         return { sent: false, error: msg };
       }
       return { sent: true };
@@ -1061,6 +1079,15 @@ async function handleAdminMailSave(req, res, user) {
     hasKey: !!cfg.key, hasSecret: !!cfg.secret,
     savedKey: !!db.settings.mailKey, savedSecret: !!db.settings.mailSecret
   });
+}
+
+/* Send a test email to the owner so they can check the email setup. */
+async function handleAdminMailTest(res, user) {
+  if (!isOwner(user)) return json(res, 403, { error: 'Only the owner can test email settings.' });
+  const cfg = mailConfig();
+  if (!user.email) return json(res, 400, { error: 'The owner account has no email.' });
+  const mail = await sendEmail(user.email, 'GrandArena email test', 'Hi ' + user.name + ',\n\nThis is a test email from GrandArena. Your ban emails are set up correctly.\n\n- GrandArena');
+  json(res, 200, { sent: !!mail.sent, to: user.email, provider: cfg.provider, error: mail.error || '' });
 }
 
 /* ------------------------------------------------------------------ */
@@ -1446,6 +1473,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/admin/command' && m === 'POST') return handleAdminCommand(req, res, user);
       if (p === '/api/admin/mail' && m === 'GET') return mailStatus(res, user);
       if (p === '/api/admin/mail' && m === 'POST') return handleAdminMailSave(req, res, user);
+      if (p === '/api/admin/mail/test' && m === 'POST') return handleAdminMailTest(res, user);
       if (p === '/api/shop' && m === 'GET') return handleShopGet(res, user);
       if (p === '/api/shop/buy' && m === 'POST') return handleShopBuy(req, res, user);
       if (p === '/api/shop/equip' && m === 'POST') return handleShopEquip(req, res, user);
