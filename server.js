@@ -566,7 +566,8 @@ const STATIC = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/index.html': ['index.html', 'text/html; charset=utf-8'],
   '/engine.js': ['engine.js', 'text/javascript; charset=utf-8'],
-  '/jay.png': ['jay.png', 'image/png']
+  '/jay.png': ['jay.png', 'image/png'],
+  '/logo.svg': ['logo.svg', 'image/svg+xml']
 };
 function serveStatic(res, file, type) {
   fs.readFile(path.join(ROOT, file), (err, data) => {

@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GrandArena — Chess with Coach Jay</title>
+<link rel="icon" type="image/svg+xml" href="logo.svg">
 <style>
   :root {
     --board: min(86vw, 540px, 68vh);
@@ -31,7 +32,8 @@
 
   header { position: relative; z-index: 2; max-width: 1140px; margin: 0 auto; padding: 16px 20px 6px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   .brand { display: flex; align-items: center; gap: 12px; }
-  .brand-mark { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 27px; color: #1c0b3a; background: linear-gradient(135deg, #ff4d8d, #ffb347); box-shadow: 0 8px 24px rgba(255, 77, 141, .45); transform: rotate(-6deg); }
+  .brand-mark { width: 44px; height: 44px; border-radius: 14px; display: block; box-shadow: 0 8px 24px rgba(255, 77, 141, .45); }
+  .brand-mark img { width: 100%; height: 100%; display: block; border-radius: 14px; }
   h1 { margin: 0; font-size: 25px; font-weight: 800; letter-spacing: .5px; background: linear-gradient(90deg, #ffe259, #ffa751, #ff5f9e, #7bf1ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .tag { font-size: 12px; color: var(--muted); margin-top: 2px; }
 
@@ -275,7 +277,7 @@
 
   <header>
     <div class="brand">
-      <div class="brand-mark">&#9822;</div>
+      <div class="brand-mark"><img src="logo.svg" alt="GrandArena logo"></div>
       <div>
         <h1>GrandArena</h1>
         <div class="tag">The chess club of Jay</div>
