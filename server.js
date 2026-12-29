@@ -1085,6 +1085,7 @@ const server = http.createServer(async (req, res) => {
       if (m === 'POST' && p === '/api/tts') return handleTTS(req, res);
       if (m === 'GET' && p === '/api/tts/status') return json(res, 200, { available: voiceEngine() !== 'browser', engine: voiceEngine(), cloned: !!db.settings.voiceId });
       if (m === 'GET' && p === '/api/site') return json(res, 200, { announcement: db.settings.announcement || '' });
+      if (m === 'GET' && p === '/api/storage') return json(res, 200, { remote: !!(KV_URL && KV_TOKEN), key: KV_KEY });
       if (m === 'GET' && p === '/api/voice/status') return voiceStatus(res);
       if (m === 'POST' && p === '/api/signup') return handleSignup(req, res);
       if (m === 'POST' && p === '/api/login') return handleLogin(req, res);
