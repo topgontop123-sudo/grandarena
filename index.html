@@ -217,6 +217,9 @@
     .coach-ask .btn.listening { background: #ff5f9e; color: #2a0620; }
     .coach-msg.coach-you { opacity: 0.7; font-style: italic; }
 
+    .auth-show { display: flex; align-items: center; gap: 8px; margin: -6px 0 12px; font-size: 14px; color: #c9baf5; cursor: pointer; user-select: none; }
+    .auth-show input { width: 16px; height: 16px; accent-color: #ff5f9e; }
+
     /* Auth modal */
   .modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(8, 4, 24, .72); backdrop-filter: blur(5px); }
   .modal-card { position: relative; width: 100%; max-width: 380px; background: linear-gradient(160deg, #33168a, #180d44); border: 1px solid rgba(255, 255, 255, .2); border-radius: 20px; padding: 20px; box-shadow: 0 24px 60px rgba(0, 0, 0, .6); }
@@ -508,6 +511,7 @@
         <label class="fld"><span>Password</span>
           <input id="authPass" type="password" placeholder="At least 6 characters" autocomplete="current-password" required>
         </label>
+        <label class="auth-show"><input id="authShow" type="checkbox"> Show password</label>
         <div id="authError" class="form-error"></div>
         <button type="submit" class="btn btn-primary wide" id="authSubmit">Log in</button>
       </form>
@@ -596,6 +600,7 @@
     const banModal = $('banModal'), banTitleEl = $('banTitle'), banTextEl = $('banText'), banNoteEl = $('banNote'), banCloseEl = $('banClose'), banOkEl = $('banOk');
     const authModal = $('authModal'), authForm = $('authForm'), authEmailEl = $('authEmail'), authPassEl = $('authPass');
     const authNameEl = $('authName'), authErrorEl = $('authError'), authSubmitEl = $('authSubmit'), fldName = $('fldName');
+    const authShowEl = $('authShow');
     const authModeBtns = Array.from(document.querySelectorAll('[data-auth]'));
     const voiceModal = $('voiceModal'), voiceStudioBtn = $('voiceStudioBtn'), voiceClose = $('voiceClose');
     const voiceStatusEl = $('voiceStatus'), recBtn = $('recBtn'), recTimerEl = $('recTimer'), sampleListEl = $('sampleList');
@@ -1762,6 +1767,9 @@
     authModal.addEventListener('click', function (e) { if (e.target === authModal) closeAuth(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeAuth(); closeVoiceStudio(); } });
     authForm.addEventListener('submit', submitAuth);
+    authShowEl.addEventListener('change', function () {
+      authPassEl.type = authShowEl.checked ? 'text' : 'password';
+    });
     coachAskSend.addEventListener('click', function () {
       const v = coachAskInput.value.trim();
       if (!v) return;

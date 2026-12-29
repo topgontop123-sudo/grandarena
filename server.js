@@ -337,6 +337,31 @@ async function handleLogin(req, res) {
   json(res, 200, { token, user: selfUser(user) });
 }
 
+/* Owner password reset. Works only when OWNER_RESET_KEY is set on the server (Render env). */
+async function handleOwnerReset(req, res) {
+  const key = process.env.OWNER_RESET_KEY || '';
+  if (!key) return json(res, 501, { error: 'Owner reset is off. Add OWNER_RESET_KEY in the server settings first.' });
+  const ip = req.socket.remoteAddress || 'ip';
+  if (limited(ip, 'ownerreset', 10, 60000)) return json(res, 429, { error: 'Too many attempts. Wait a minute.' });
+  const body = await readBody(req);
+  const give = String(body.key || '');
+  const a = Buffer.from(key), b = Buffer.from(give);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return json(res, 403, { error: 'Wrong reset key.' });
+  const newPass = String(body.newPassword || '');
+  if (newPass.length < 6) return json(res, 400, { error: 'New password must be at least 6 characters.' });
+  let u = findUserByEmail(OWNER_EMAIL);
+  const salt = crypto.randomBytes(16).toString('hex');
+  if (!u) {
+    u = { id: db.nextId++, email: OWNER_EMAIL, name: 'Jay', salt: salt, hash: hashPassword(newPass, salt), elo: START_ELO, wins: 0, losses: 0, draws: 0, coins: START_COINS, items: [], equipped: null, createdAt: Date.now() };
+    db.users.push(u);
+  } else {
+    u.salt = salt; u.hash = hashPassword(newPass, salt);
+  }
+  for (const t of Object.keys(db.sessions)) if (db.sessions[t].userId === u.id) delete db.sessions[t];
+  saveDB();
+  return json(res, 200, { ok: true, email: OWNER_EMAIL });
+}
+
 /* Bot games are practice. No Elo, no coins, no win/loss record. */
 async function handleBotResult(req, res, user) {
   const body = await readBody(req);
@@ -957,6 +982,7 @@ const server = http.createServer(async (req, res) => {
       if (m === 'GET' && p === '/api/voice/status') return voiceStatus(res);
       if (m === 'POST' && p === '/api/signup') return handleSignup(req, res);
       if (m === 'POST' && p === '/api/login') return handleLogin(req, res);
+      if (m === 'POST' && p === '/api/owner/reset-password') return handleOwnerReset(req, res);
 
       const user = authUser(req);
       if (p === '/api/me' && m === 'GET') {
