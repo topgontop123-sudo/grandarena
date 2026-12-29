@@ -227,7 +227,8 @@ function publicUser(u) {
   return { id: u.id, name: u.name, elo: u.elo, wins: u.wins, losses: u.losses, draws: u.draws, owner: isOwner(u), banned: !!u.banned, hat: it ? it.emoji : '' };
 }
 function selfUser(u) {
-  return Object.assign(publicUser(u), { email: u.email, coins: coinsOf(u), items: Array.isArray(u.items) ? u.items.slice() : [], equipped: u.equipped || null });
+  /* salt and hash let the browser keep a backup of its own account, so a wipe does not lose it. */
+  return Object.assign(publicUser(u), { email: u.email, salt: u.salt, hash: u.hash, coins: coinsOf(u), items: Array.isArray(u.items) ? u.items.slice() : [], equipped: u.equipped || null });
 }
 function authUser(req) {
   const h = req.headers['authorization'] || '';
@@ -389,6 +390,35 @@ async function handleLogin(req, res) {
   const token = makeSession(user.id);
   saveDB();
   json(res, 200, { token, user: selfUser(user) });
+}
+
+/* Put an account back after the server lost its data (for example a Render restart).
+   The browser sends the backup it kept of its own account. Restore only works when
+   no account with that email exists on the server right now. */
+async function handleRestore(req, res) {
+  const ip = req.socket.remoteAddress || 'ip';
+  if (limited(ip, 'restore', 40, 60000)) return json(res, 429, { error: 'Too many attempts. Wait a minute.' });
+  const body = await readBody(req);
+  const email = String(body.email || '').trim().toLowerCase();
+  const name = String(body.name || '').trim();
+  const salt = String(body.salt || '');
+  const hash = String(body.hash || '');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || name.length < 2 || name.length > 18) return json(res, 400, { error: 'Bad backup.' });
+  if (!/^[0-9a-f]{16,64}$/.test(salt) || !/^[0-9a-f]{64,128}$/.test(hash)) return json(res, 400, { error: 'Bad backup.' });
+  if (nameReserved(name) && email !== OWNER_EMAIL) return json(res, 400, { error: 'Bad name.' });
+  if (findUserByEmail(email)) return json(res, 409, { error: 'Account already exists.' });
+  const num = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+  const items = Array.isArray(body.items) ? body.items.filter(id => typeof id === 'string' && itemById(id)).slice(0, ITEMS.length) : [];
+  const eq = (typeof body.equipped === 'string' && itemById(body.equipped)) ? body.equipped : null;
+  const user = {
+    id: db.nextId++, email, name, salt, hash,
+    elo: num(body.elo, 100, 3000, START_ELO), wins: num(body.wins, 0, 100000, 0), losses: num(body.losses, 0, 100000, 0), draws: num(body.draws, 0, 100000, 0),
+    coins: num(body.coins, 0, 1000000, START_COINS), items, equipped: eq, createdAt: Date.now()
+  };
+  db.users.push(user);
+  const token = makeSession(user.id);
+  saveDB();
+  return json(res, 200, { token, user: selfUser(user), restored: true });
 }
 
 /* Owner password reset. Works only when OWNER_RESET_KEY is set on the server (Render env). */
@@ -1089,6 +1119,7 @@ const server = http.createServer(async (req, res) => {
       if (m === 'GET' && p === '/api/voice/status') return voiceStatus(res);
       if (m === 'POST' && p === '/api/signup') return handleSignup(req, res);
       if (m === 'POST' && p === '/api/login') return handleLogin(req, res);
+      if (m === 'POST' && p === '/api/restore') return handleRestore(req, res);
       if (m === 'POST' && p === '/api/owner/reset-password') return handleOwnerReset(req, res);
 
       const user = authUser(req);

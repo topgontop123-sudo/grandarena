@@ -640,9 +640,16 @@
       });
       let data = null;
       try { data = await res.json(); } catch (e) { /* not json */ }
-      if (res.status === 401 && account) {
-        handleAuthLost();
-        throw new Error('Your login expired. Please log in again.');
+      if (res.status === 401 && !opts._retried) {
+        /* The server may have lost its data after a restart. Put the account back, then try once more. */
+        if ((account || token) && pathname !== '/api/logout') {
+          const back = await tryRestoreAccount();
+          if (back) { opts._retried = true; return api(pathname, opts); }
+        }
+        if (account) {
+          handleAuthLost();
+          throw new Error('Your login expired. Please log in again.');
+        }
       }
       if (!res.ok) {
         const err = new Error((data && data.error) || ('Request failed (' + res.status + ')'));
@@ -658,6 +665,38 @@
       try { localStorage.removeItem('ga_token'); } catch (e) { /* ignore */ }
       renderAccount(); renderOnlinePanel();
       if (statusMsg) { setStatus(statusMsg); render(); }
+    }
+    /* Keep a backup of this account in this browser. If the server loses its data
+       (Render restarts on a free plan), the site puts the account back on its own. */
+    function saveBackup() {
+      if (!account || !account.email || !account.salt || !account.hash) return;
+      try {
+        localStorage.setItem('ga_backup', JSON.stringify({
+          email: account.email, name: account.name, salt: account.salt, hash: account.hash,
+          elo: account.elo, wins: account.wins, losses: account.losses, draws: account.draws,
+          coins: account.coins, items: account.items || [], equipped: account.equipped || null
+        }));
+      } catch (e) { /* ignore */ }
+    }
+    function dropBackup() {
+      try { localStorage.removeItem('ga_backup'); } catch (e) { /* ignore */ }
+    }
+    async function tryRestoreAccount() {
+      let b = null;
+      try { b = JSON.parse(localStorage.getItem('ga_backup') || 'null'); } catch (e) { b = null; }
+      if (!b || !b.email || !b.salt || !b.hash) return false;
+      try {
+        const r = await fetch('/api/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+        if (!r.ok) return false;
+        const d = await r.json();
+        if (!d || !d.token || !d.user) return false;
+        account = Object.assign({}, d.user, { token: d.token });
+        token = d.token;
+        try { localStorage.setItem('ga_token', d.token); } catch (e) { /* ignore */ }
+        saveBackup();
+        renderAccount(); connectSSE(); loadLeaderboard();
+        return true;
+      } catch (e) { return false; }
     }
     let authLostAt = 0;
     function handleAuthLost() {
@@ -1545,11 +1584,11 @@
       es.addEventListener('banned', function (e) {
         let reason = '';
         try { reason = JSON.parse(e.data).reason || ''; } catch (err) { /* ignore */ }
-        try { localStorage.removeItem('ga_token'); localStorage.setItem('ga_ban_msg', reason); } catch (err) { /* ignore */ }
+        try { localStorage.removeItem('ga_token'); localStorage.removeItem('ga_backup'); localStorage.setItem('ga_ban_msg', reason); } catch (err) { /* ignore */ }
         location.reload();
       });
       es.addEventListener('kicked', function () {
-        try { localStorage.removeItem('ga_token'); localStorage.setItem('ga_kick_msg', '1'); } catch (err) { /* ignore */ }
+        try { localStorage.removeItem('ga_token'); localStorage.removeItem('ga_backup'); localStorage.setItem('ga_kick_msg', '1'); } catch (err) { /* ignore */ }
         location.reload();
       });
     }
@@ -1591,6 +1630,7 @@
         accountBox.appendChild(b);
         return;
       }
+      saveBackup();
       const box = mkEl('div', 'acct-box');
       const wrap = mkEl('div', 'acct');
       wrap.appendChild(mkEl('span', 'acct-av', String(account.name || '?').slice(0, 1).toUpperCase()));
@@ -1654,6 +1694,7 @@
       try { await api('/api/logout', { body: {} }); } catch (e) { /* ignore */ }
       if (es) { es.close(); es = null; }
       account = null; onlineGame = null; lobbyData = { online: [], challenges: [], active: [] };
+      dropBackup();
       try { localStorage.removeItem('ga_token'); } catch (e) { /* ignore */ }
       renderAccount();
       if (mode === 'online') setMode('bot');
