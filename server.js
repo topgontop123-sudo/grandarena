@@ -13,7 +13,7 @@ require('./engine.js');
 const C = globalThis.Chess;
 
 const PORT = Number(process.env.PORT) || 5173;
-const HOST = process.env.HOST || '127.0.0.1';
+const HOST = process.env.HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1');
 const ROOT = __dirname;
 const DATA_DIR = process.env.GA_DATA_DIR || path.join(ROOT, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'db.json');
