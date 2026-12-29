@@ -69,11 +69,24 @@ function envClean(name) {
   if (typeof v !== 'string') return '';
   return v.trim().replace(/^["']|["']$/g, '').trim();
 }
-/* Accept the standard Upstash names and a few common spellings. */
-let KV_URL = envClean('UPSTASH_REDIS_REST_URL') || envClean('UPSTASH_REDIS_URL') || envClean('REDIS_REST_URL') || envClean('UPSTASH_URL');
-const KV_TOKEN = envClean('UPSTASH_REDIS_REST_TOKEN') || envClean('UPSTASH_REDIS_TOKEN') || envClean('UPSTASH_TOKEN') || envClean('REDIS_REST_TOKEN');
-if (KV_URL && !/^https?:\/\//i.test(KV_URL)) KV_URL = 'https://' + KV_URL;
-KV_URL = KV_URL.replace(/\/+$/, '');
+/* Accept the standard Upstash names and a few common spellings. The owner can also
+   save the two values in the Admin tab; those are used if the Render values are missing. */
+let KV_URL = '', KV_TOKEN = '';
+function kvClean(v) { return String(v || '').trim().replace(/^["']|["']$/g, '').trim(); }
+function kvNormalizeUrl(v) {
+  let u = kvClean(v);
+  if (u && !/^https?:\/\//i.test(u)) u = 'https://' + u;
+  return u.replace(/\/+$/, '');
+}
+function refreshKvConfig() {
+  const envUrl = envClean('UPSTASH_REDIS_REST_URL') || envClean('UPSTASH_REDIS_URL') || envClean('REDIS_REST_URL') || envClean('UPSTASH_URL');
+  const envToken = envClean('UPSTASH_REDIS_REST_TOKEN') || envClean('UPSTASH_REDIS_TOKEN') || envClean('UPSTASH_TOKEN') || envClean('REDIS_REST_TOKEN');
+  const siteUrl = db.settings && db.settings.kvUrl ? db.settings.kvUrl : '';
+  const siteToken = db.settings && db.settings.kvToken ? db.settings.kvToken : '';
+  KV_URL = kvNormalizeUrl(siteUrl || envUrl);
+  KV_TOKEN = kvClean(siteToken || envToken);
+}
+refreshKvConfig();
 const KV_KEY = 'grandarena:db';
 /* Names only (never values) of any database-like env vars, to help the owner debug setup. */
 function kvEnvNames() {
@@ -137,6 +150,7 @@ async function loadRemote() {
     if (parsed && Array.isArray(parsed.users)) {
       db = mergeDb(parsed, db);
       for (const u of db.users) { if (typeof u.coins !== 'number') u.coins = START_COINS; if (!Array.isArray(u.items)) u.items = []; }
+      refreshKvConfig();
       kvLoaded = true;
       if (kvRetry) { clearInterval(kvRetry); kvRetry = null; }
       console.log('Loaded ' + db.users.length + ' accounts from remote storage.');
@@ -1136,6 +1150,23 @@ async function handleAdminMailTest(res, user) {
   json(res, 200, { sent: !!mail.sent, to: user.email, provider: cfg.provider, error: mail.error || '' });
 }
 
+/* Owner saves the Upstash URL and token in the Admin tab. */
+async function handleAdminStorageSave(req, res, user) {
+  if (!isOwner(user)) return json(res, 403, { error: 'Only the owner can change cloud save settings.' });
+  const body = await readBody(req);
+  const url = kvNormalizeUrl(body.url);
+  const token = kvClean(body.token);
+  if (!/^https?:\/\/[^\s]+$/i.test(url)) return json(res, 400, { error: 'Paste the Upstash REST URL. It starts with https:// and ends with upstash.io.' });
+  if (!token) return json(res, 400, { error: 'Paste the Upstash REST token too.' });
+  db.settings.kvUrl = url;
+  db.settings.kvToken = token;
+  kvLoaded = false;
+  refreshKvConfig();
+  saveDB();
+  await loadRemote();
+  json(res, 200, { ok: true, remote: !!(KV_URL && KV_TOKEN), loaded: kvLoaded, users: db.users.length });
+}
+
 /* ------------------------------------------------------------------ */
 /* Daily shop                                                          */
 /* ------------------------------------------------------------------ */
@@ -1486,7 +1517,7 @@ const server = http.createServer(async (req, res) => {
       if (m === 'GET' && p === '/api/site') return json(res, 200, { announcement: db.settings.announcement || '', event: publicEvent(), season: publicSeason(), pause: pauseState(), music: publicMusic() });
       if (m === 'GET' && p === '/api/storage') return json(res, 200, {
         remote: !!(KV_URL && KV_TOKEN), loaded: !!(KV_URL && KV_TOKEN) && kvLoaded, key: KV_KEY, users: db.users.length,
-        hasUrl: !!KV_URL, hasToken: !!KV_TOKEN, envNames: kvEnvNames()
+        hasUrl: !!KV_URL, hasToken: !!KV_TOKEN, source: (db.settings && db.settings.kvUrl) ? 'site' : ((KV_URL && KV_TOKEN) ? 'env' : 'none'), envNames: kvEnvNames()
       });
       if (m === 'GET' && p === '/api/voice/status') return voiceStatus(res);
       if (m === 'POST' && p === '/api/signup') return handleSignup(req, res);
@@ -1523,6 +1554,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/admin/mail' && m === 'GET') return mailStatus(res, user);
       if (p === '/api/admin/mail' && m === 'POST') return handleAdminMailSave(req, res, user);
       if (p === '/api/admin/mail/test' && m === 'POST') return handleAdminMailTest(res, user);
+      if (p === '/api/admin/storage' && m === 'POST') return handleAdminStorageSave(req, res, user);
       if (p === '/api/shop' && m === 'GET') return handleShopGet(res, user);
       if (p === '/api/shop/buy' && m === 'POST') return handleShopBuy(req, res, user);
       if (p === '/api/shop/equip' && m === 'POST') return handleShopEquip(req, res, user);

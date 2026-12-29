@@ -554,6 +554,12 @@
     <section id="viewAdmin" class="view">
       <div class="lb-wrap card">
         <div id="storageStatus" class="lb-note"></div>
+        <div class="admin-row">
+          <input id="kvUrlInput" class="name-input" type="text" maxlength="300" placeholder="Upstash REST URL (https://...upstash.io)" autocomplete="off">
+          <input id="kvTokenInput" class="name-input" type="password" maxlength="400" placeholder="Upstash REST token" autocomplete="off">
+          <button id="kvSave" class="btn btn-primary" type="button">Save cloud save</button>
+        </div>
+        <div class="lb-note">Cloud save setup: make a free database at console.upstash.com (no card), open it, copy the REST URL and REST token from the REST API section, paste them here and press Save cloud save. This also makes your logins, stats, emails and bans safe when Render restarts. Your browser keeps a copy of these two values, so the site can turn cloud save back on by itself after a restart.</div>
         <div class="card-title"><span>&#128227; Public announcement</span></div>
         <div class="admin-row">
           <input id="announceInput" class="name-input" type="text" maxlength="300" placeholder="Type a message for everyone on the site...">
@@ -2528,16 +2534,43 @@
       const el = document.getElementById('storageStatus');
       if (!el) return;
       try {
-        const r = await api('/api/storage');
+        let r = await api('/api/storage');
+        /* If the server lost its cloud settings (for example after a Render restart),
+           use the copy this owner browser kept and turn cloud save back on. */
+        if (!r.remote && account && account.owner) {
+          try {
+            const saved = JSON.parse(localStorage.getItem('ga_kv_cfg') || 'null');
+            if (saved && saved.url && saved.token) {
+              const fix = await api('/api/admin/storage', { body: { url: saved.url, token: saved.token } });
+              if (fix && fix.ok) r = await api('/api/storage');
+            }
+          } catch (e) { /* ignore */ }
+        }
         if (r.remote && r.loaded) {
           el.textContent = '\u2705 Data safety: ON. Accounts, stats, emails and bans are saved to the cloud database (' + (r.users || 0) + ' accounts). They stay safe when the site restarts.';
         } else if (r.remote && !r.loaded) {
-          el.textContent = '\u26A0\uFE0F Data safety: the cloud database is set but did not answer yet. The site keeps trying and will not overwrite the cloud copy. Check UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN in Render.';
+          el.textContent = '\u26A0\uFE0F Data safety: the cloud database is set but did not answer yet. The site keeps trying and will not overwrite the cloud copy. Check the URL and token.';
         } else {
-          el.textContent = '\u26A0\uFE0F Data safety: OFF. Accounts, stats, emails and bans are only on this server and can reset when Render restarts. Fix: make a free Upstash Redis database at console.upstash.com, then add UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN in Render > Environment.';
+          el.textContent = '\u26A0\uFE0F Data safety: OFF. Accounts, stats, emails and bans are only on this server and can reset when Render restarts. Paste your Upstash REST URL and token below and press Save cloud save.';
         }
       } catch (e) { el.textContent = ''; }
     }
+    const kvSaveEl = document.getElementById('kvSave');
+    if (kvSaveEl) kvSaveEl.addEventListener('click', async function () {
+      const urlEl = document.getElementById('kvUrlInput'), tokenEl = document.getElementById('kvTokenInput');
+      const url = (urlEl && urlEl.value || '').trim(), token = (tokenEl && tokenEl.value || '').trim();
+      if (!url || !token) { document.getElementById('storageStatus').textContent = 'Paste both the Upstash REST URL and the REST token.'; return; }
+      document.getElementById('storageStatus').textContent = 'Connecting to the cloud database...';
+      try {
+        const r = await api('/api/admin/storage', { body: { url: url, token: token } });
+        if (r && r.ok) {
+          try { localStorage.setItem('ga_kv_cfg', JSON.stringify({ url: url, token: token })); } catch (e) { /* ignore */ }
+          if (urlEl) urlEl.value = '';
+          if (tokenEl) tokenEl.value = '';
+          await loadStorageStatus();
+        }
+      } catch (e) { document.getElementById('storageStatus').textContent = e.message; }
+    });
     async function renderAdminUsers() {
       adminUsersEl.innerHTML = '';
       let users = [];
