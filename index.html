@@ -362,6 +362,14 @@
   #pauseOverlay .pz-title { font-size: clamp(28px, 7vw, 64px); font-weight: 900; letter-spacing: 3px; text-shadow: 0 6px 30px rgba(0, 0, 0, .6); }
   #pauseOverlay .pz-text { font-size: clamp(15px, 2.6vw, 22px); font-weight: 700; margin-top: 8px; max-width: 640px; }
   body.paused header { z-index: 10001; }
+  /* Owner music: a small player in the corner, the same song for everyone. */
+  #musicPlayer { position: fixed; left: 14px; bottom: 14px; z-index: 9980; width: min(360px, calc(100vw - 28px)); border-radius: 16px; overflow: hidden; background: rgba(12, 6, 34, .92); border: 1px solid rgba(255, 255, 255, .22); box-shadow: 0 12px 34px rgba(0, 0, 0, .5); color: #fff; }
+  .mp-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; font-size: 12px; font-weight: 800; }
+  .mp-note { flex: none; color: #ffd166; }
+  .mp-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mp-x { flex: none; width: 24px; height: 24px; border-radius: 50%; border: none; background: rgba(255, 255, 255, .16); color: #fff; font-size: 16px; line-height: 1; cursor: pointer; }
+  .mp-body iframe { display: block; width: 100%; border: 0; background: #000; }
+  .mp-body audio { display: block; width: 100%; padding: 0 8px 8px; box-sizing: border-box; }
 
   footer { position: relative; z-index: 2; text-align: center; color: #9d8bd6; font-size: 12px; padding: 0 20px 26px; }
 
@@ -423,6 +431,15 @@
     <div class="pz-icon">&#9208;&#65039;</div>
     <div class="pz-title">GAMES PAUSED</div>
     <div id="pauseText" class="pz-text">The owner paused all games for a moment.</div>
+  </div>
+
+  <div id="musicPlayer" class="hidden" role="region" aria-label="GrandArena music">
+    <div class="mp-head">
+      <span class="mp-note">&#127925; Now playing</span>
+      <span id="mpTitle" class="mp-title"></span>
+      <button id="mpHide" class="mp-x" type="button" title="Hide the player on my screen" aria-label="Hide the player on my screen">&times;</button>
+    </div>
+    <div id="mpBody" class="mp-body"></div>
   </div>
 
   <div id="pieceShow" aria-hidden="true"></div>
@@ -556,7 +573,7 @@
           <button id="cmdList" class="btn btn-ghost" type="button">Show all commands</button>
         </div>
         <pre id="cmdOut" class="cmd-out"></pre>
-        <div class="lb-note">Type <b>/help</b> or press <b>Show all commands</b> for the full list. Owner powers: <b>/pause [text]</b> freezes every online game, <b>/resume</b> lets everyone play again, <b>/announce Hello!</b>, <b>/clear</b>, <b>/coins all 50</b>, <b>/ban Bob rude</b>, <b>/kick Bob</b>.<br>Instant events (no countdown, they just happen): <b>/event quake The Earth Shakes</b>, <b>/event goldrush</b>, <b>/event fireworks</b>, <b>/event disco</b>, <b>/event pieces</b>, <b>/event meteor</b>, <b>/event storm</b>, <b>/event invasion</b> or <b>/event random</b>. Add seconds for a countdown: <b>/event storm 30 The Storm</b>. Stop it with <b>/event stop</b>. Everyone jumps to the board, the show closes by itself, the board spins and online wins pay double coins for 2 minutes.</div>
+        <div class="lb-note">Type <b>/help</b> or press <b>Show all commands</b> for the full list. Owner powers: <b>/pause [text]</b> freezes every online game, <b>/resume</b> lets everyone play again, <b>/announce Hello!</b>, <b>/clear</b>, <b>/coins all 50</b>, <b>/ban Bob rude</b>, <b>/kick Bob</b>.<br>Music for everyone: <b>/music never gonna give you up</b> (YouTube search), <b>/music https://youtu.be/dQw4w9WgXcQ</b> (YouTube link), <b>/music https://open.spotify.com/track/...</b> (Spotify link) or <b>/music stop</b>. <b>/song</b> works too.<br>Instant events (no countdown, they just happen): <b>/event quake The Earth Shakes</b>, <b>/event goldrush</b>, <b>/event fireworks</b>, <b>/event disco</b>, <b>/event pieces</b>, <b>/event meteor</b>, <b>/event storm</b>, <b>/event invasion</b> or <b>/event random</b>. Add seconds for a countdown: <b>/event storm 30 The Storm</b>. Stop it with <b>/event stop</b>. Everyone jumps to the board, the show closes by itself, the board spins and online wins pay double coins for 2 minutes.</div>
         <div class="card-title" style="margin-top:18px"><span>&#9993; Ban email (Brevo)</span></div>
         <div class="admin-row">
           <input id="mailKeyInput" class="name-input" type="password" maxlength="200" placeholder="Brevo API key" autocomplete="off">
@@ -699,6 +716,7 @@
     const pieceShowEl = $('pieceShow'), evCaption = $('evCaption'), evCaptionText = $('evCaptionText'), evCapClose = $('evCapClose');
     const cmdInputEl = $('cmdInput'), cmdRunEl = $('cmdRun'), cmdOutEl = $('cmdOut'), cmdHelpEl = $('cmdList');
     const pauseOverlay = $('pauseOverlay'), pauseTextEl = $('pauseText');
+    const musicPlayerEl = $('musicPlayer'), mpTitleEl = $('mpTitle'), mpBodyEl = $('mpBody'), mpHideEl = $('mpHide');
     const banReasonInputEl = $('banReasonInput');
     const mailKeyEl = $('mailKeyInput'), mailFromEl = $('mailFromInput'), mailSaveEl = $('mailSave'), mailStatusEl = $('mailStatus');
     const shopDayEl = $('shopDay'), shopCoinsEl = $('shopCoins'), shopTimerEl = $('shopTimer'), shopItemsEl = $('shopItems'), shopOwnedEl = $('shopOwned');
@@ -1694,6 +1712,9 @@
       es.addEventListener('pause', function (e) {
         try { setPause(JSON.parse(e.data)); } catch (err) { /* ignore */ }
       });
+      es.addEventListener('music', function (e) {
+        try { setMusic(JSON.parse(e.data).music); } catch (err) { /* ignore */ }
+      });
       es.addEventListener('banned', function (e) {
         let reason = '';
         try { reason = JSON.parse(e.data).reason || ''; } catch (err) { /* ignore */ }
@@ -2149,6 +2170,36 @@
       pauseOverlay.classList.toggle('hidden', !on);
       if (on) pauseTextEl.textContent = (p && p.text) ? p.text : 'The owner paused all games for a moment.';
     }
+    /* Owner music: a small player in the corner, the same song for everyone. */
+    let currentMusic = null, musicHidden = false;
+    function setMusic(m) {
+      const mm = m && m.id ? m : null;
+      if (currentMusic && mm && currentMusic.id === mm.id) return;
+      currentMusic = mm;
+      mpBodyEl.innerHTML = '';
+      if (!mm) { musicPlayerEl.classList.add('hidden'); return; }
+      musicHidden = false;
+      mpTitleEl.textContent = mm.title || 'Song';
+      if (mm.kind === 'audio') {
+        const a = document.createElement('audio');
+        a.src = mm.src; a.controls = true; a.autoplay = true;
+        mpBodyEl.appendChild(a);
+      } else if (mm.embedUrl) {
+        const f = document.createElement('iframe');
+        f.src = mm.embedUrl;
+        f.allow = 'autoplay; encrypted-media; picture-in-picture; clipboard-write';
+        f.setAttribute('allowfullscreen', '');
+        f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+        f.setAttribute('title', mm.title || 'Song');
+        f.style.height = mm.kind === 'spotify' ? (String(mm.embedUrl).indexOf('/playlist/') >= 0 || String(mm.embedUrl).indexOf('/album/') >= 0 ? '352px' : '152px') : '202px';
+        mpBodyEl.appendChild(f);
+      }
+      musicPlayerEl.classList.remove('hidden');
+    }
+    if (mpHideEl) mpHideEl.addEventListener('click', function () {
+      musicHidden = true;
+      musicPlayerEl.classList.add('hidden');
+    });
     /* Live event show: full screen scene during the countdown, then a live moment. */
     let currentEvent = null, eventTimer = null, eventHiddenId = null, eventLastFlip = 0, eventBoomDone = '', currentSeason = null, eventAutoHidden = '', eventReloading = false, eventViewDone = '';
     const EVENT_TYPES = ['pieces', 'meteor', 'storm', 'invasion', 'quake', 'goldrush', 'fireworks', 'disco'];
@@ -2760,7 +2811,7 @@
         if (vr) vr.classList.add('hidden');
       } else ttsMode = 'browser';
     }).catch(function () { ttsMode = 'browser'; });
-    fetch('/api/site').then(r => r.json()).then(function (j) { setAnnouncement((j && j.announcement) || ''); setSeason((j && j.season) || null); setEvent((j && j.event) || null); setPause((j && j.pause) || null); }).catch(function () { /* ignore */ });
+    fetch('/api/site').then(r => r.json()).then(function (j) { setAnnouncement((j && j.announcement) || ''); setSeason((j && j.season) || null); setEvent((j && j.event) || null); setPause((j && j.pause) || null); setMusic((j && j.music) || null); }).catch(function () { /* ignore */ });
     try {
       const banMsg = localStorage.getItem('ga_ban_msg');
       if (banMsg !== null) { localStorage.removeItem('ga_ban_msg'); showBanNotice(banMsg); }

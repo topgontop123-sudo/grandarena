@@ -618,6 +618,76 @@ function setPaused(on, text) {
   saveDB();
   broadcastPause();
 }
+/* Owner music: play a song for everyone on the site. */
+function publicMusic() {
+  const m = db.settings.music;
+  if (!m || !m.kind) return null;
+  const out = { id: m.id, kind: m.kind, title: m.title || '', startedAt: m.startedAt || 0 };
+  if (m.kind === 'audio') out.src = m.src || '';
+  else out.embedUrl = m.embedUrl || '';
+  return out;
+}
+function broadcastMusic() {
+  const m = publicMusic();
+  for (const userId of sse.keys()) toUser(userId, 'music', { music: m });
+}
+function stopMusic() {
+  delete db.settings.music;
+  saveDB();
+  broadcastMusic();
+}
+/* A YouTube or Spotify link, or a direct audio file link. */
+function musicFromLink(text) {
+  const t = String(text || '').trim();
+  let m = t.match(/(?:youtube\.com\/(?:watch\?[^#\s]*v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+  if (m) return { kind: 'youtube', embedUrl: 'https://www.youtube-nocookie.com/embed/' + m[1] + '?autoplay=1&rel=0', title: 'YouTube video' };
+  m = t.match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(track|album|playlist|episode)\/([A-Za-z0-9]+)/);
+  if (m) return { kind: 'spotify', url: t, embedUrl: 'https://open.spotify.com/embed/' + m[1] + '/' + m[2] + '?utm_source=generator', title: 'Spotify ' + m[1] };
+  if (/^https?:\/\/[^\s]+\.(mp3|wav|ogg|m4a)(\?[^\s]*)?$/i.test(t)) return { kind: 'audio', src: t, title: 'Audio track' };
+  return null;
+}
+/* Look up the first YouTube result for a song name (no API key needed). */
+async function searchYouTube(text) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const r = await fetch('https://www.youtube.com/results?search_query=' + encodeURIComponent(text) + '&hl=en', {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36', 'Accept-Language': 'en-US,en;q=0.9' },
+      signal: ctl.signal
+    });
+    if (!r.ok) return null;
+    const html = await r.text();
+    const idm = html.match(/"videoId":"([A-Za-z0-9_-]{11})"/);
+    if (!idm) return null;
+    let title = text;
+    const tm = html.match(/"title":\{"runs":\[\{"text":"((?:[^"\\]|\\.){2,160})"/);
+    if (tm) {
+      try {
+        title = JSON.parse('"' + tm[1] + '"');
+      } catch (e) { title = tm[1]; }
+    }
+    return { kind: 'youtube', embedUrl: 'https://www.youtube-nocookie.com/embed/' + idm[1] + '?autoplay=1&rel=0', title: String(title).slice(0, 80) };
+  } catch (e) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+/* Spotify oEmbed gives the real song name for a Spotify link. */
+async function spotifyTitle(url) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 5000);
+  try {
+    const r = await fetch('https://open.spotify.com/oembed?url=' + encodeURIComponent(url), { signal: ctl.signal });
+    if (!r.ok) return '';
+    const j = await r.json();
+    return j && j.title ? String(j.title).slice(0, 80) : '';
+  } catch (e) {
+    return '';
+  } finally {
+    clearTimeout(timer);
+  }
+}
 /* Owner tools: announcements + bans */
 function broadcastAnnounce() {
   const text = db.settings.announcement || '';
@@ -744,6 +814,8 @@ const CMD_HELP = [
   'OWNER POWERS',
   '/pause [text]                  freeze every online game now (your text shows on screen)',
   '/resume                        let everyone play again',
+  '/music <song name or link>    play a song for everyone (YouTube search, YouTube link or Spotify link)',
+  '/music stop                   stop the music for everyone',
   '/announce <text>               post a public announcement',
   '/clear                         take down the announcement',
   '/ban <player> [reason]         ban a player and email them the reason',
@@ -784,6 +856,30 @@ async function handleAdminCommand(req, res, user) {
     } else if (cmd === 'resume') {
       if (!pauseState().paused) out = 'Games are not paused.';
       else { setPaused(false); out = 'All games are running again.'; }
+    } else if (cmd === 'music' || cmd === 'song') {
+      if (!rest || first === 'status') {
+        const m = publicMusic();
+        out = (m ? 'Now playing for everyone: ' + m.title + ' (' + m.kind + ')' : 'No music playing.') +
+          '\nUse: /music <song name or YouTube/Spotify link>\nExamples: /music never gonna give you up   /music https://youtu.be/dQw4w9WgXcQ   /music https://open.spotify.com/track/...\nStop it with /music stop';
+      } else if (first.toLowerCase() === 'stop' || first.toLowerCase() === 'off') {
+        if (!db.settings.music) throw new Error('No music is playing.');
+        stopMusic();
+        out = 'Music stopped for everyone.';
+      } else {
+        const link = musicFromLink(rest);
+        const src = link || await searchYouTube(rest);
+        if (!src) throw new Error('Could not find that song. Try a YouTube or Spotify link, or another song name.');
+        if (src.kind === 'spotify' && src.url) {
+          const real = await spotifyTitle(src.url);
+          if (real) src.title = real;
+        }
+        db.settings.music = {
+          id: crypto.randomBytes(4).toString('hex'), kind: src.kind,
+          embedUrl: src.embedUrl || '', src: src.src || '', title: src.title || 'Song', startedAt: Date.now()
+        };
+        saveDB(); broadcastMusic();
+        out = 'Now playing for everyone: ' + db.settings.music.title + '\nIt plays on every screen until you type /music stop. (Browsers may need one click on play at first.)';
+      }
     } else if (cmd === 'users') {
       out = db.users.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(u => {
         const tags = [];
@@ -1228,6 +1324,7 @@ function handleEvents(req, res, url) {
   sendSSE(res, 'hello', { ok: true });
   sendSSE(res, 'announce', { text: db.settings.announcement || '' });
   sendSSE(res, 'pause', pauseState());
+  sendSSE(res, 'music', { music: publicMusic() });
   broadcastLobby();
   const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch (e) { /* ignore */ } }, 20000);
   req.on('close', () => {
@@ -1256,7 +1353,7 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith('/api/')) {
       if (m === 'POST' && p === '/api/tts') return handleTTS(req, res);
       if (m === 'GET' && p === '/api/tts/status') return json(res, 200, { available: voiceEngine() !== 'browser', engine: voiceEngine(), cloned: !!db.settings.voiceId });
-      if (m === 'GET' && p === '/api/site') return json(res, 200, { announcement: db.settings.announcement || '', event: publicEvent(), season: publicSeason(), pause: pauseState() });
+      if (m === 'GET' && p === '/api/site') return json(res, 200, { announcement: db.settings.announcement || '', event: publicEvent(), season: publicSeason(), pause: pauseState(), music: publicMusic() });
       if (m === 'GET' && p === '/api/storage') return json(res, 200, { remote: !!(KV_URL && KV_TOKEN), key: KV_KEY });
       if (m === 'GET' && p === '/api/voice/status') return voiceStatus(res);
       if (m === 'POST' && p === '/api/signup') return handleSignup(req, res);
