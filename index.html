@@ -338,6 +338,30 @@
   #evCaption { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 10000; max-width: min(92vw, 760px); display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 999px; background: rgba(10, 5, 30, .82); border: 1px solid rgba(255, 255, 255, .25); color: #fff; font-weight: 800; font-size: 14px; text-align: center; box-shadow: 0 10px 30px rgba(0, 0, 0, .45); backdrop-filter: blur(8px); }
   .ev-cap-x { flex: none; width: 28px; height: 28px; border-radius: 50%; border: none; background: rgba(255, 255, 255, .18); color: #fff; font-size: 18px; line-height: 1; cursor: pointer; }
   body.evtype-pieces .board-wrap { box-shadow: 0 0 0 3px #f472b6, 0 0 48px rgba(244, 114, 182, .85); }
+  /* New instant events: quake, goldrush, fireworks, disco */
+  #eventOverlay.quake { background: radial-gradient(circle at 50% 110%, #a16207 0%, #451a03 35%, #0c0a09 85%); }
+  #eventOverlay.goldrush { background: radial-gradient(circle at 50% 0%, #fde68a 0%, #d97706 35%, #451a03 75%, #1c1002 100%); }
+  #eventOverlay.fireworks { background: radial-gradient(circle at 50% 85%, #4c1d95 0%, #1e1b4b 45%, #050316 100%); }
+  #eventOverlay.disco { background: linear-gradient(120deg, #ff4d8d, #ffd166, #34d399, #38bdf8, #a855f7, #ff4d8d); background-size: 400% 400%; animation: evDiscoBg 3s linear infinite; }
+  @keyframes evDiscoBg { from { background-position: 0% 50%; } to { background-position: 400% 50%; } }
+  .ev-rock { position: absolute; top: -60px; animation: evRain linear infinite; }
+  .ev-coin { position: absolute; top: -50px; animation: evRain linear infinite; filter: drop-shadow(0 0 10px #ffd700); }
+  .ev-firework { position: absolute; font-size: clamp(40px, 8vw, 92px); opacity: 0; animation: evBurst 1.7s ease-out infinite; }
+  @keyframes evBurst { 0% { opacity: 0; transform: scale(.2) rotate(-10deg); } 15% { opacity: 1; transform: scale(1) rotate(0deg); } 60% { opacity: 1; transform: scale(1.25); } 100% { opacity: 0; transform: scale(1.7); } }
+  .ev-mirror { position: absolute; font-size: clamp(34px, 7vw, 76px); animation: evTwinkle .55s ease-in-out infinite alternate; }
+  body.event-quake .board-wrap, body.evtype-quake .board-wrap { box-shadow: 0 0 0 3px #d97706, 0 0 48px rgba(217, 119, 6, .85); }
+  body.event-goldrush .board-wrap, body.evtype-goldrush .board-wrap { box-shadow: 0 0 0 3px #facc15, 0 0 48px rgba(250, 204, 21, .9); }
+  body.event-fireworks .board-wrap, body.evtype-fireworks .board-wrap { box-shadow: 0 0 0 3px #a855f7, 0 0 48px rgba(168, 85, 247, .9); }
+  body.event-disco .board-wrap, body.evtype-disco .board-wrap { box-shadow: 0 0 0 3px #f472b6, 0 0 48px rgba(56, 189, 248, .9); animation: evDiscoGlow 1.2s linear infinite; }
+  @keyframes evDiscoGlow { 0% { box-shadow: 0 0 0 3px #ff4d8d, 0 0 48px rgba(255, 77, 141, .9); } 33% { box-shadow: 0 0 0 3px #facc15, 0 0 48px rgba(250, 204, 21, .9); } 66% { box-shadow: 0 0 0 3px #38bdf8, 0 0 48px rgba(56, 189, 248, .9); } 100% { box-shadow: 0 0 0 3px #ff4d8d, 0 0 48px rgba(255, 77, 141, .9); } }
+  body.event-quake .board { animation: evQuake .3s linear infinite; }
+  @keyframes evQuake { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(-4px, 3px); } 50% { transform: translate(3px, -4px); } 75% { transform: translate(-2px, -2px); } }
+  /* Owner pause: freezes the board for everyone, header stays usable so the owner can resume. */
+  #pauseOverlay { position: fixed; inset: 0; z-index: 9990; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; color: #fff; background: rgba(5, 3, 16, .78); backdrop-filter: blur(5px); }
+  #pauseOverlay .pz-icon { font-size: clamp(56px, 14vw, 110px); animation: evPulse 1.6s ease-in-out infinite; }
+  #pauseOverlay .pz-title { font-size: clamp(28px, 7vw, 64px); font-weight: 900; letter-spacing: 3px; text-shadow: 0 6px 30px rgba(0, 0, 0, .6); }
+  #pauseOverlay .pz-text { font-size: clamp(15px, 2.6vw, 22px); font-weight: 700; margin-top: 8px; max-width: 640px; }
+  body.paused header { z-index: 10001; }
 
   footer { position: relative; z-index: 2; text-align: center; color: #9d8bd6; font-size: 12px; padding: 0 20px 26px; }
 
@@ -393,6 +417,12 @@
     <div id="evCount" class="ev-count"></div>
     <div id="evSub" class="ev-sub"></div>
     <button id="evClose" class="btn btn-primary ev-close" type="button">Close</button>
+  </div>
+
+  <div id="pauseOverlay" class="hidden" role="dialog" aria-live="assertive" aria-label="Games paused">
+    <div class="pz-icon">&#9208;&#65039;</div>
+    <div class="pz-title">GAMES PAUSED</div>
+    <div id="pauseText" class="pz-text">The owner paused all games for a moment.</div>
   </div>
 
   <div id="pieceShow" aria-hidden="true"></div>
@@ -523,9 +553,10 @@
         <div class="admin-row">
           <input id="cmdInput" class="name-input" type="text" maxlength="300" placeholder="/coins Bob 100">
           <button id="cmdRun" class="btn btn-primary" type="button">Run</button>
+          <button id="cmdList" class="btn btn-ghost" type="button">Show all commands</button>
         </div>
         <pre id="cmdOut" class="cmd-out"></pre>
-        <div class="lb-note">Type <b>/help</b> to see all commands. Examples: <b>/coins Bob 100</b>, <b>/coins all 50</b>, <b>/elo Bob 1200</b>, <b>/rename Bob Bobby</b>, <b>/ban Bob rude name</b>, <b>/unban Bob</b>, <b>/kick Bob</b>, <b>/announce Hello!</b>, <b>/clear</b>, <b>/users</b>. Live events: <b>/event pieces 30 The Pieces Awake</b>, <b>/event meteor 30 The Meteor</b>, <b>/event storm 30 The Storm</b> or <b>/event invasion 30 The Invasion</b>. Everyone sees a full-screen show, then the board spins and online wins pay double coins for 2 minutes. The event title stays as a season badge for everyone. Stop it with <b>/event stop</b>.</div>
+        <div class="lb-note">Type <b>/help</b> or press <b>Show all commands</b> for the full list. Owner powers: <b>/pause [text]</b> freezes every online game, <b>/resume</b> lets everyone play again, <b>/announce Hello!</b>, <b>/clear</b>, <b>/coins all 50</b>, <b>/ban Bob rude</b>, <b>/kick Bob</b>.<br>Instant events (no countdown, they just happen): <b>/event quake The Earth Shakes</b>, <b>/event goldrush</b>, <b>/event fireworks</b>, <b>/event disco</b>, <b>/event pieces</b>, <b>/event meteor</b>, <b>/event storm</b>, <b>/event invasion</b> or <b>/event random</b>. Add seconds for a countdown: <b>/event storm 30 The Storm</b>. Stop it with <b>/event stop</b>. Everyone jumps to the board, the show closes by itself, the board spins and online wins pay double coins for 2 minutes.</div>
         <div class="card-title" style="margin-top:18px"><span>&#9993; Ban email (Brevo)</span></div>
         <div class="admin-row">
           <input id="mailKeyInput" class="name-input" type="password" maxlength="200" placeholder="Brevo API key" autocomplete="off">
@@ -557,7 +588,7 @@
         <div id="shopItems" class="shop-grid"></div>
         <div class="card-title" style="margin-top:16px"><span>Your hats</span></div>
         <div id="shopOwned" class="shop-owned"></div>
-        <div class="lb-note">Win games against real players in Online mode to earn coins (+20 for a win, +5 for a draw). Hats sit on your pieces on the board. A new shop opens every day at midnight UTC. Bot games give no coins.</div>
+        <div class="lb-note">Win games against real players in Online mode to earn coins (+20 for a win, +5 for a draw). Your hat sits on your king on the board. A new shop opens every day at midnight UTC. Bot games give no coins.</div>
       </div>
     </section>
   </main>
@@ -666,7 +697,8 @@
     const announceHideEl = $('announceHide'), boardGateEl = $('boardGate'), gateSignupEl = $('gateSignup'), gateLoginEl = $('gateLogin');
     const evOverlay = $('eventOverlay'), evBadge = $('evBadge'), evTitle = $('evTitle'), evCount = $('evCount'), evSub = $('evSub'), evCloseBtn = $('evClose'), evScene = $('evScene'), seasonBadge = $('seasonBadge');
     const pieceShowEl = $('pieceShow'), evCaption = $('evCaption'), evCaptionText = $('evCaptionText'), evCapClose = $('evCapClose');
-    const cmdInputEl = $('cmdInput'), cmdRunEl = $('cmdRun'), cmdOutEl = $('cmdOut');
+    const cmdInputEl = $('cmdInput'), cmdRunEl = $('cmdRun'), cmdOutEl = $('cmdOut'), cmdHelpEl = $('cmdList');
+    const pauseOverlay = $('pauseOverlay'), pauseTextEl = $('pauseText');
     const banReasonInputEl = $('banReasonInput');
     const mailKeyEl = $('mailKeyInput'), mailFromEl = $('mailFromInput'), mailSaveEl = $('mailSave'), mailStatusEl = $('mailStatus');
     const shopDayEl = $('shopDay'), shopCoinsEl = $('shopCoins'), shopTimerEl = $('shopTimer'), shopItemsEl = $('shopItems'), shopOwnedEl = $('shopOwned');
@@ -1005,6 +1037,8 @@
     /* Rendering                                                    */
     /* ------------------------------------------------------------ */
     function pieceHat(p) {
+      /* Hats only sit on the king. */
+      if (!p || p.toUpperCase() !== 'K') return '';
       const col = C.isWhite(p) ? 'w' : 'b';
       if (mode === 'bot') return account && col === playerColor ? (account.hat || '') : '';
       if (mode === 'online' && onlineGame) {
@@ -1657,6 +1691,9 @@
       es.addEventListener('event', function (e) {
         try { const d = JSON.parse(e.data); setEvent(d && d.event); setSeason((d && d.season) || null); } catch (err) { /* ignore */ }
       });
+      es.addEventListener('pause', function (e) {
+        try { setPause(JSON.parse(e.data)); } catch (err) { /* ignore */ }
+      });
       es.addEventListener('banned', function (e) {
         let reason = '';
         try { reason = JSON.parse(e.data).reason || ''; } catch (err) { /* ignore */ }
@@ -1857,7 +1894,7 @@
       viewAdmin.classList.toggle('active', name === 'admin');
       if (name === 'board') loadLeaderboard();
       if (name === 'shop') loadShop();
-      if (name === 'admin') { announceInputEl.value = currentAnnouncement || ''; renderAdminUsers(); loadMailStatus(); }
+      if (name === 'admin') { announceInputEl.value = currentAnnouncement || ''; renderAdminUsers(); loadMailStatus(); showCmdList(); }
     }
     tabPlay.addEventListener('click', function () { showView('play'); });
     tabBoard.addEventListener('click', function () { showView('board'); });
@@ -2105,12 +2142,20 @@
         announceBarEl.classList.add('hidden');
       }
     }
+    /* Owner pause: everyone sees this and the board is frozen. */
+    function setPause(p) {
+      const on = !!(p && p.paused);
+      document.body.classList.toggle('paused', on);
+      pauseOverlay.classList.toggle('hidden', !on);
+      if (on) pauseTextEl.textContent = (p && p.text) ? p.text : 'The owner paused all games for a moment.';
+    }
     /* Live event show: full screen scene during the countdown, then a live moment. */
     let currentEvent = null, eventTimer = null, eventHiddenId = null, eventLastFlip = 0, eventBoomDone = '', currentSeason = null, eventAutoHidden = '', eventReloading = false, eventViewDone = '';
-    const EVENT_TYPES = ['pieces', 'meteor', 'storm', 'invasion'];
+    const EVENT_TYPES = ['pieces', 'meteor', 'storm', 'invasion', 'quake', 'goldrush', 'fireworks', 'disco'];
     function hideEventOverlay() {
       evOverlay.classList.add('hidden');
-      evOverlay.classList.remove('live', 'ev-boom', 'meteor', 'storm', 'invasion');
+      evOverlay.classList.remove('live', 'ev-boom');
+      EVENT_TYPES.forEach(function (t) { evOverlay.classList.remove(t); });
       evOverlay.querySelectorAll('.ev-confetti').forEach(function (n) { n.remove(); });
       evScene.innerHTML = '';
       evOverlay.dataset.confettiId = '';
@@ -2124,7 +2169,7 @@
         if (!eventReloading) { eventReloading = true; location.reload(); }
         return;
       }
-      document.body.classList.remove('evtype-meteor', 'evtype-storm', 'evtype-invasion', 'evtype-pieces');
+      EVENT_TYPES.forEach(function (t) { document.body.classList.remove('evtype-' + t); });
       if (!t) { seasonBadge.classList.add('hidden'); return; }
       const type = EVENT_TYPES.indexOf(s.type) >= 0 ? s.type : 'meteor';
       seasonBadge.textContent = '\u26A1 ' + t;
@@ -2161,6 +2206,43 @@
           el.style.left = Math.round(Math.random() * 98) + '%';
           el.style.animationDuration = (0.8 + Math.random() * 0.8).toFixed(2) + 's';
           el.style.animationDelay = (-Math.random() * 1.5).toFixed(2) + 's';
+          evScene.appendChild(el);
+        }
+      } else if (type === 'quake') {
+        const rocks = ['\uD83E\uDEA8', '\uD83E\uDEA8', '\uD83D\uDCA5', '\uD83E\uDEA8'];
+        for (i = 0; i < 30; i++) {
+          el = document.createElement('span'); el.className = 'ev-rock'; el.textContent = rocks[i % rocks.length];
+          el.style.left = Math.round(Math.random() * 98) + '%';
+          el.style.fontSize = (22 + Math.round(Math.random() * 30)) + 'px';
+          el.style.animationDuration = (0.7 + Math.random() * 0.9).toFixed(2) + 's';
+          el.style.animationDelay = (-Math.random() * 1.6).toFixed(2) + 's';
+          evScene.appendChild(el);
+        }
+      } else if (type === 'goldrush') {
+        const coins = ['\uD83E\uDE99', '\uD83D\uDCB0', '\uD83D\uDC8E', '\uD83E\uDE99'];
+        for (i = 0; i < 34; i++) {
+          el = document.createElement('span'); el.className = 'ev-coin'; el.textContent = coins[i % coins.length];
+          el.style.left = Math.round(Math.random() * 98) + '%';
+          el.style.fontSize = (20 + Math.round(Math.random() * 22)) + 'px';
+          el.style.animationDuration = (1.1 + Math.random() * 1.6).toFixed(2) + 's';
+          el.style.animationDelay = (-Math.random() * 2.4).toFixed(2) + 's';
+          evScene.appendChild(el);
+        }
+      } else if (type === 'fireworks') {
+        const fw = ['\uD83C\uDF86', '\uD83C\uDF87', '\u2728', '\uD83C\uDF86', '\uD83C\uDF1F'];
+        for (i = 0; i < 16; i++) {
+          el = document.createElement('span'); el.className = 'ev-firework'; el.textContent = fw[i % fw.length];
+          el.style.left = Math.round(Math.random() * 82) + '%';
+          el.style.top = Math.round(Math.random() * 62) + '%';
+          el.style.animationDelay = (-Math.random() * 2.2).toFixed(2) + 's';
+          evScene.appendChild(el);
+        }
+      } else if (type === 'disco') {
+        for (i = 0; i < 16; i++) {
+          el = document.createElement('span'); el.className = 'ev-mirror'; el.textContent = i % 3 === 0 ? '\uD83D\uDEA9' : (i % 3 === 1 ? '\u2728' : '\uD83D\uDC83');
+          el.style.left = Math.round(Math.random() * 90) + '%';
+          el.style.top = Math.round(Math.random() * 76) + '%';
+          el.style.animationDelay = (-Math.random() * 0.8).toFixed(2) + 's';
           evScene.appendChild(el);
         }
       } else {
@@ -2214,9 +2296,7 @@
       }
       if (type === 'pieces') { renderPiecesEvent(ev, now, live); return; }
       document.body.classList.toggle('event-live', live);
-      document.body.classList.toggle('event-meteor', live && type === 'meteor');
-      document.body.classList.toggle('event-storm', live && type === 'storm');
-      document.body.classList.toggle('event-invasion', live && type === 'invasion');
+      EVENT_TYPES.forEach(function (t) { document.body.classList.toggle('event-' + t, live && type === t); });
       /* Close the full-screen show on its own 6 seconds after it goes live, or when someone presses Close. */
       if (eventHiddenId === ev.id || (live && (eventAutoHidden === ev.id || now - ev.startsAt > 6000))) {
         eventAutoHidden = ev.id;
@@ -2232,7 +2312,7 @@
         const total = Math.max(1, ev.startsAt - (ev.createdAt || now - 1000));
         const left = Math.max(1, Math.ceil((ev.startsAt - now) / 1000));
         const prog = Math.min(1, Math.max(0, (now - (ev.createdAt || now - 1000)) / total));
-        evBadge.textContent = type === 'meteor' ? 'THE SKY IS FALLING' : type === 'storm' ? 'A STORM IS COMING' : 'THE ARMY IS COMING';
+        evBadge.textContent = type === 'meteor' ? 'THE SKY IS FALLING' : type === 'storm' ? 'A STORM IS COMING' : type === 'invasion' ? 'THE ARMY IS COMING' : type === 'quake' ? 'THE GROUND IS SHAKING' : type === 'goldrush' ? 'COINS ARE FALLING' : type === 'fireworks' ? 'FIREWORKS TONIGHT' : type === 'disco' ? 'DISCO NIGHT' : 'GET READY';
         evCount.textContent = String(left);
         evSub.textContent = 'A live event starts in ' + left + ' second' + (left === 1 ? '' : 's') + '. Stay on the site!';
         const meteor = evScene.querySelector('.ev-meteor');
@@ -2240,7 +2320,12 @@
       } else {
         evBadge.textContent = 'LIVE NOW';
         evCount.textContent = 'LIVE';
-        evSub.textContent = (type === 'meteor' ? 'The meteor hit! The world is changed.' : type === 'storm' ? 'The storm hit! The world is changed.' : 'The chess army took the board! The world is changed.') + ' Online wins pay double coins for 2 minutes. The board spins!';
+        const liveMsg = {
+          meteor: 'The meteor hit! The world is changed.', storm: 'The storm hit! The world is changed.',
+          invasion: 'The chess army took the board! The world is changed.', quake: 'The ground is shaking! Hold on to your pieces.',
+          goldrush: 'Gold coins are raining from the sky!', fireworks: 'Fireworks light up the night sky!', disco: 'Disco night! The whole board is dancing!'
+        };
+        evSub.textContent = (liveMsg[type] || 'The world is changed.') + ' Online wins pay double coins for 2 minutes. The board spins!';
         if (eventBoomDone !== ev.id) {
           eventBoomDone = ev.id;
           if (type !== 'storm') evOverlay.classList.add('ev-boom');
@@ -2258,7 +2343,8 @@
       currentEvent = ev || null;
       if (eventTimer) { clearInterval(eventTimer); eventTimer = null; }
       if (!currentEvent) {
-        document.body.classList.remove('event-live', 'event-meteor', 'event-storm', 'event-invasion', 'event-pieces');
+        EVENT_TYPES.forEach(function (t) { document.body.classList.remove('event-' + t); });
+        document.body.classList.remove('event-live');
         hideEventOverlay();
         return;
       }
@@ -2267,7 +2353,8 @@
         if (!cur) { clearInterval(eventTimer); eventTimer = null; return; }
         if (Date.now() >= cur.endsAt) {
           clearInterval(eventTimer); eventTimer = null; currentEvent = null;
-          document.body.classList.remove('event-live', 'event-meteor', 'event-storm', 'event-invasion', 'event-pieces');
+          EVENT_TYPES.forEach(function (t) { document.body.classList.remove('event-' + t); });
+        document.body.classList.remove('event-live');
           hideEventOverlay();
           return;
         }
@@ -2438,6 +2525,13 @@
         if (/^\/?(announce|clear)/i.test(text)) announceInputEl.value = currentAnnouncement || '';
       } catch (e) { cmdOutEl.textContent = e.message; }
     }
+    async function showCmdList() {
+      try {
+        const r = await api('/api/admin/command', { body: { text: '/help' } });
+        cmdOutEl.textContent = r.output || '';
+      } catch (e) { cmdOutEl.textContent = e.message; }
+    }
+    cmdHelpEl.addEventListener('click', showCmdList);
     cmdRunEl.addEventListener('click', runCommand);
     cmdInputEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); runCommand(); } });
 
@@ -2666,7 +2760,7 @@
         if (vr) vr.classList.add('hidden');
       } else ttsMode = 'browser';
     }).catch(function () { ttsMode = 'browser'; });
-    fetch('/api/site').then(r => r.json()).then(function (j) { setAnnouncement((j && j.announcement) || ''); setSeason((j && j.season) || null); setEvent((j && j.event) || null); }).catch(function () { /* ignore */ });
+    fetch('/api/site').then(r => r.json()).then(function (j) { setAnnouncement((j && j.announcement) || ''); setSeason((j && j.season) || null); setEvent((j && j.event) || null); setPause((j && j.pause) || null); }).catch(function () { /* ignore */ });
     try {
       const banMsg = localStorage.getItem('ga_ban_msg');
       if (banMsg !== null) { localStorage.removeItem('ga_ban_msg'); showBanNotice(banMsg); }

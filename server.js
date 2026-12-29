@@ -504,6 +504,7 @@ function handleOnlineMove(res, user, gameId, mv) {
   const color = user.id === g.whiteId ? 'w' : user.id === g.blackId ? 'b' : null;
   if (!color) return json(res, 403, { error: 'You are not in this game.' });
   if (g.state.turn !== color) return json(res, 409, { error: 'Not your turn.' });
+  if (pauseState().paused) return json(res, 409, { error: pauseState().text || 'Games are paused by the owner. Wait a moment.' });
   const legal = C.legalMoves(g.state, color);
   const chosen = legal.find(m => m.from === mv.from && m.to === mv.to && (m.promo || null) === (mv.promo || null));
   if (!chosen) return json(res, 400, { error: 'Illegal move.' });
@@ -538,7 +539,11 @@ function handleOnlineResign(res, user, body) {
 /* ------------------------------------------------------------------ */
 /* Live events (owner starts them, everyone sees them at once)         */
 /* ------------------------------------------------------------------ */
-const EVENT_TYPES = ['meteor', 'storm', 'invasion', 'pieces'];
+const EVENT_TYPES = ['meteor', 'storm', 'invasion', 'pieces', 'quake', 'goldrush', 'fireworks', 'disco'];
+const EVENT_DEFAULT_TITLES = {
+  meteor: 'The Meteor', storm: 'The Storm', invasion: 'The Invasion', pieces: 'The Pieces Awake',
+  quake: 'The Quake', goldrush: 'Gold Rush', fireworks: 'Fireworks Night', disco: 'Disco Night'
+};
 const EVENT_LIVE_MS = 120 * 1000;
 const eventTimers = [];
 function clearEventTimers() { while (eventTimers.length) clearTimeout(eventTimers.pop()); }
@@ -598,6 +603,21 @@ function scheduleEvent() {
   eventTimers.push(setTimeout(function () { stopEvent(); }, ev.endsAt - now));
 }
 
+/* Global pause: the owner freezes every online game for a moment. */
+function pauseState() {
+  const p = db.settings.pause;
+  return p && p.paused ? { paused: true, text: p.text || '', at: p.at || 0 } : { paused: false, text: '', at: 0 };
+}
+function broadcastPause() {
+  const p = pauseState();
+  for (const userId of sse.keys()) toUser(userId, 'pause', p);
+}
+function setPaused(on, text) {
+  if (on) db.settings.pause = { paused: true, text: String(text || '').replace(/\s+/g, ' ').trim().slice(0, 160), at: Date.now() };
+  else delete db.settings.pause;
+  saveDB();
+  broadcastPause();
+}
 /* Owner tools: announcements + bans */
 function broadcastAnnounce() {
   const text = db.settings.announcement || '';
@@ -714,19 +734,32 @@ function findPlayer(query) {
     || null;
 }
 const CMD_HELP = [
+  'COINS & PLAYERS',
   '/coins <player|all> <amount>   give or take coins (use a minus number to take)',
   '/elo <player> <rating>         set a player Elo, e.g. /elo Bob 1200',
   '/resetelo <player>             set Elo back to 1000',
   '/rename <player> <new name>    change a player name',
+  '/users                         list players and coins',
+  '',
+  'OWNER POWERS',
+  '/pause [text]                  freeze every online game now (your text shows on screen)',
+  '/resume                        let everyone play again',
+  '/announce <text>               post a public announcement',
+  '/clear                         take down the announcement',
   '/ban <player> [reason]         ban a player and email them the reason',
   '/unban <player>                let a player back in',
   '/kick <player>                 log a player out (no ban)',
-  '/announce <text>               post a public announcement',
-  '/event <pieces|meteor|storm|invasion> <countdown seconds> <title>   start a big live event, e.g. /event pieces 30 The Pieces Awake',
+  '',
+  'LIVE EVENTS (no countdown: they just happen)',
+  '/event <type> <title>          start an event right now, e.g. /event quake The Earth Shakes',
+  '/event <type> <seconds> <title>  start one after a countdown, e.g. /event pieces 30 The Pieces Awake',
+  '/event random <title>          pick a random type',
   '/event stop                    end the live event now',
-  '/clear                         take down the announcement',
-  '/users                         list players and coins',
-  '/help                          show this list'
+  '/event                         show what is running and list the types',
+  'Types: pieces, meteor, storm, invasion, quake, goldrush, fireworks, disco',
+  'An event lasts 2 minutes. The board spins, online wins pay double coins, and the title becomes the new season badge.',
+  '',
+  '/help or /cmds                 show this list'
 ].join('\n');
 function cmdArgs(rest) {
   const m = rest.match(/^(\S+)(?:\s+([\s\S]*))?$/);
@@ -744,8 +777,14 @@ async function handleAdminCommand(req, res, user) {
   const needPlayer = () => findPlayer(first);
   let out = '';
   try {
-    if (cmd === 'help') out = CMD_HELP;
-    else if (cmd === 'users') {
+    if (cmd === 'help' || cmd === 'cmds' || cmd === 'commands') out = CMD_HELP;
+    else if (cmd === 'pause') {
+      setPaused(true, rest);
+      out = rest ? 'All games are paused. Message on screen: ' + rest : 'All games are paused. Type /resume to let everyone play again.';
+    } else if (cmd === 'resume') {
+      if (!pauseState().paused) out = 'Games are not paused.';
+      else { setPaused(false); out = 'All games are running again.'; }
+    } else if (cmd === 'users') {
       out = db.users.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(u => {
         const tags = [];
         if (isOwner(u)) tags.push('owner');
@@ -764,7 +803,7 @@ async function handleAdminCommand(req, res, user) {
     } else if (cmd === 'event') {
       if (!rest || first === 'help' || first === 'status' || first === 'list') {
         const p = publicEvent();
-        const list = 'Event types:\n  pieces    the chess pieces wake up, hop off the board and charge at the screen\n  meteor    a giant meteor falls from the sky and hits the site\n  storm     the sky turns black and a storm hits with lightning\n  invasion  a giant chess army marches in and takes the board\nUse: /event <type> <countdown seconds> <title>\nExample: /event pieces 30 The Pieces Awake\nThe show is live for 2 minutes after the countdown. During it, the board spins every 8 seconds and online wins pay double coins. The title becomes the new season badge for everyone.';
+        const list = 'Event types:\n  pieces    the chess pieces wake up, hop off the board and charge at the screen\n  meteor    a giant meteor falls from the sky and hits the site\n  storm     the sky turns black and a storm hits with lightning\n  invasion  a giant chess army marches in and takes the board\n  quake     the ground shakes and rocks fall on the board\n  goldrush  gold coins rain from the sky\n  fireworks fireworks light up the night sky\n  disco     the whole board turns into a disco\nUse: /event <type> <title> to start one right now (no countdown).\nOr: /event <type> <seconds> <title> to add a countdown.\nOr: /event random <title> to pick a random type.\nExample: /event quake The Earth Shakes\nThe show is live for 2 minutes. During it, the board spins every 8 seconds and online wins pay double coins. The title becomes the new season badge for everyone.';
         if (!p) out = 'No event now.\n' + list;
         else {
           out = 'Event "' + p.title + '" (' + p.type + ') is ' + (p.phase === 'countdown' ? 'counting down. Starts in ' + Math.ceil((p.startsAt - Date.now()) / 1000) + ' seconds.' : 'LIVE. Ends in ' + Math.ceil((p.endsAt - Date.now()) / 1000) + ' seconds.') + '\n' + list;
@@ -774,13 +813,18 @@ async function handleAdminCommand(req, res, user) {
         stopEvent();
         out = 'Event stopped.';
       } else {
-        const m = rest.replace(/^start\s+/i, '').match(/^(\w+)\s+(\d+)\s+(.+)$/);
-        if (!m) throw new Error('Use /event <type> <countdown seconds> <title>. Types: meteor, storm, invasion. Example: /event meteor 30 The Meteor');
-        const type = m[1].toLowerCase();
-        if (!EVENT_TYPES.includes(type)) throw new Error('Unknown event type: ' + type + '. Use meteor, storm or invasion.');
-        const cd = parseInt(m[2], 10);
-        if (cd < 3 || cd > 600) throw new Error('Countdown must be 3 to 600 seconds.');
-        const title = m[3].replace(/\s+/g, ' ').trim().slice(0, 60);
+        const m = rest.replace(/^start\s+/i, '').match(/^(\w+)(?:\s+([\s\S]+))?$/);
+        if (!m) throw new Error('Use /event <type> [seconds] <title>. Types: ' + EVENT_TYPES.join(', ') + '.');
+        let type = m[1].toLowerCase();
+        if (type === 'random' || type === 'surprise') type = EVENT_TYPES[Math.floor(Math.random() * EVENT_TYPES.length)];
+        if (!EVENT_TYPES.includes(type)) throw new Error('Unknown event type: ' + type + '. Types: ' + EVENT_TYPES.join(', ') + '.');
+        let tail2 = (m[2] || '').trim();
+        let cd = 0;
+        const tm = tail2.match(/^(\d+)(?:\s+([\s\S]+))?$/);
+        if (tm) { cd = parseInt(tm[1], 10); tail2 = (tm[2] || '').trim(); }
+        else if (/^now\s+/i.test(tail2)) tail2 = tail2.replace(/^now\s+/i, '');
+        if (tm && (cd < 3 || cd > 600)) throw new Error('Countdown must be 3 to 600 seconds. Leave it out to start right now.');
+        const title = ((tail2 || EVENT_DEFAULT_TITLES[type] || type).replace(/\s+/g, ' ').trim().slice(0, 60)) || EVENT_DEFAULT_TITLES[type] || type;
         const now = Date.now();
         db.settings.event = {
           id: crypto.randomBytes(4).toString('hex'), title: title, type: type,
@@ -788,7 +832,9 @@ async function handleAdminCommand(req, res, user) {
           doubleCoins: true, gifted: false
         };
         saveDB(); scheduleEvent(); broadcastEvent();
-        out = 'Event "' + title + '" (' + type + ') starts in ' + cd + ' seconds.\nEveryone on the site sees the full-screen show, then the board spins and online wins pay double coins for 2 minutes.';
+        out = cd > 0
+          ? 'Event "' + title + '" (' + type + ') starts in ' + cd + ' seconds.\nEveryone on the site sees the full-screen show, then the board spins and online wins pay double coins for 2 minutes.'
+          : 'Event "' + title + '" (' + type + ') is LIVE right now!\nEveryone on the site sees the show, then the board spins and online wins pay double coins for 2 minutes.';
       }
     } else if (cmd === 'coins') {
       const amount = parseInt(tail, 10);
@@ -1181,6 +1227,7 @@ function handleEvents(req, res, url) {
   sse.get(user.id).add(res);
   sendSSE(res, 'hello', { ok: true });
   sendSSE(res, 'announce', { text: db.settings.announcement || '' });
+  sendSSE(res, 'pause', pauseState());
   broadcastLobby();
   const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch (e) { /* ignore */ } }, 20000);
   req.on('close', () => {
@@ -1209,7 +1256,7 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith('/api/')) {
       if (m === 'POST' && p === '/api/tts') return handleTTS(req, res);
       if (m === 'GET' && p === '/api/tts/status') return json(res, 200, { available: voiceEngine() !== 'browser', engine: voiceEngine(), cloned: !!db.settings.voiceId });
-      if (m === 'GET' && p === '/api/site') return json(res, 200, { announcement: db.settings.announcement || '', event: publicEvent(), season: publicSeason() });
+      if (m === 'GET' && p === '/api/site') return json(res, 200, { announcement: db.settings.announcement || '', event: publicEvent(), season: publicSeason(), pause: pauseState() });
       if (m === 'GET' && p === '/api/storage') return json(res, 200, { remote: !!(KV_URL && KV_TOKEN), key: KV_KEY });
       if (m === 'GET' && p === '/api/voice/status') return voiceStatus(res);
       if (m === 'POST' && p === '/api/signup') return handleSignup(req, res);
