@@ -49,6 +49,7 @@
   .acct-av { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #1c0b3a; background: linear-gradient(135deg, #7bf1ff, #ffb347); font-size: 15px; }
   .acct-name { font-weight: 800; font-size: 14px; }
   .elo-pill { font-size: 11px; font-weight: 800; background: rgba(123, 241, 255, .16); color: #7bf1ff; border: 1px solid rgba(123, 241, 255, .35); padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .coin-pill { font-size: 11px; font-weight: 800; background: rgba(255, 209, 102, .16); color: #ffd166; border: 1px solid rgba(255, 209, 102, .4); padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
 
   main { position: relative; z-index: 2; max-width: 1140px; margin: 0 auto; padding: 10px 20px 40px; }
   .view { display: none; }
@@ -90,6 +91,7 @@
   .piece { position: relative; z-index: 2; line-height: 1; pointer-events: none; font-size: calc(var(--board) / 8 * 0.86); font-family: "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", sans-serif; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, .38)); }
   .piece.white { color: #fffdf8; -webkit-text-stroke: 1.6px #2c1a66; }
   .piece.black { color: #1d1240; -webkit-text-stroke: 1px rgba(255, 255, 255, .12); }
+  .piece .hat { position: absolute; left: 50%; top: -0.22em; transform: translateX(-50%) rotate(-10deg); font-size: .40em; line-height: 1; text-shadow: 0 1px 2px rgba(0, 0, 0, .4); pointer-events: none; -webkit-text-stroke: 0; filter: none; }
 
   .promo { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(12, 6, 34, .72); backdrop-filter: blur(4px); border-radius: 18px; }
   .promo-box { background: linear-gradient(160deg, #3a1a86, #1c0f4a); border: 1px solid rgba(255, 255, 255, .22); padding: 16px 18px; border-radius: 18px; display: flex; gap: 10px; align-items: center; box-shadow: 0 20px 50px rgba(0, 0, 0, .55); flex-wrap: wrap; justify-content: center; }
@@ -252,6 +254,25 @@
   .admin-email { color: #7bf1ff; font-weight: 600; font-size: 12.5px; }
   .admin-meta { color: #a996e6; font-size: 12px; }
 
+  /* Shop */
+  .shop-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .shop-coins { font-weight: 800; font-size: 18px; color: #ffd166; }
+  .shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .shop-item { background: rgba(15, 8, 40, .45); border: 1px solid rgba(255, 255, 255, .12); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; }
+  .shop-item.owned { border-color: rgba(52, 211, 153, .5); }
+  .shop-emoji { font-size: 44px; line-height: 1; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .35)); }
+  .shop-name { font-weight: 800; font-size: 14px; }
+  .shop-desc { font-size: 11.5px; color: #c9baf5; line-height: 1.35; flex: 1; }
+  .shop-price { font-weight: 800; color: #ffd166; font-size: 13px; }
+  .shop-owned { display: flex; flex-wrap: wrap; gap: 8px; }
+  .owned-chip { display: inline-flex; align-items: center; gap: 6px; background: rgba(15, 8, 40, .45); border: 1px solid rgba(255, 255, 255, .12); border-radius: 999px; padding: 5px 8px; font-size: 12.5px; font-weight: 700; }
+  .owned-empty { font-size: 13px; color: #c9baf5; }
+
+  /* Owner commands + ban notice */
+  .cmd-out { margin: 10px 0 0; padding: 10px 12px; background: rgba(10, 5, 30, .55); border: 1px solid rgba(255, 255, 255, .12); border-radius: 12px; font-size: 13px; line-height: 1.5; color: #e4daff; white-space: pre-wrap; word-break: break-word; font-family: inherit; font-weight: 600; }
+  .cmd-out:empty { display: none; }
+  .ban-text { font-size: 16px; line-height: 1.5; color: #ffd7d7; font-weight: 700; margin: 6px 0 4px; white-space: pre-wrap; }
+
   footer { position: relative; z-index: 2; text-align: center; color: #9d8bd6; font-size: 12px; padding: 0 20px 26px; }
 
   @media (max-width: 900px) {
@@ -286,6 +307,7 @@
     <nav class="tabs" aria-label="Pages">
       <button id="tabPlay" class="active" type="button">&#9822; Play</button>
       <button id="tabBoard" type="button">&#127942; Leaderboard</button>
+      <button id="tabShop" type="button">&#128717;&#65039; Shop</button>
       <button id="tabAdmin" class="hidden" type="button">&#128737; Admin</button>
     </nav>
     <div id="accountBox" class="account-box"></div>
@@ -378,7 +400,7 @@
                 </div>
               </div>
               <div class="set-row">
-                <span class="lbl">Elo: bots 800 / 1200 / 1600</span>
+                <span class="lbl">Bots: practice only (no Elo, no coins)</span>
                 <button id="newGame" class="btn btn-primary" type="button">&#8635; New game</button>
               </div>
             </div>
@@ -405,7 +427,22 @@
         <div class="lb-note">Everyone online sees this at the top of the site right away. It stays until you change it or press Take down. Any visitor can also hide the banner on their own screen with the &times; button.</div>
         <div class="card-title" style="margin-top:18px"><span>&#128683; Players (ban / unban)</span></div>
         <div id="adminUsers"></div>
-        <div class="lb-note">Only you can see player emails. A banned player is logged out at once and cannot log in again. You cannot ban yourself or the owner account.</div>
+        <div class="lb-note">Only you can see player emails. A banned player is logged out at once, sees the ban reason on screen, and cannot log in again. If email is set up, the reason also goes to their email. You cannot ban yourself or the owner account.</div>
+        <div class="card-title" style="margin-top:18px"><span>&#9000; Owner commands</span></div>
+        <div class="admin-row">
+          <input id="cmdInput" class="name-input" type="text" maxlength="300" placeholder="/coins Bob 100">
+          <button id="cmdRun" class="btn btn-primary" type="button">Run</button>
+        </div>
+        <pre id="cmdOut" class="cmd-out"></pre>
+        <div class="lb-note">Type <b>/help</b> to see all commands. Examples: <b>/coins Bob 100</b>, <b>/coins all 50</b>, <b>/elo Bob 1200</b>, <b>/rename Bob Bobby</b>, <b>/ban Bob rude name</b>, <b>/unban Bob</b>, <b>/kick Bob</b>, <b>/announce Hello!</b>, <b>/clear</b>, <b>/users</b>.</div>
+        <div class="card-title" style="margin-top:18px"><span>&#9993; Ban email (Brevo)</span></div>
+        <div class="admin-row">
+          <input id="mailKeyInput" class="name-input" type="password" maxlength="200" placeholder="Brevo API key" autocomplete="off">
+          <input id="mailFromInput" class="name-input" type="email" maxlength="120" placeholder="Your sender email">
+          <button id="mailSave" class="btn btn-primary" type="button">Save email</button>
+        </div>
+        <div id="mailStatus" class="lb-note"></div>
+        <div class="lb-note">Ban emails use Brevo (free at brevo.com). Make a free account, verify your sender email, then paste the API key here and press Save email. Without this, a banned player still sees the ban message on the site, but no email is sent.</div>
       </div>
     </section>
 
@@ -414,7 +451,22 @@
       <div class="lb-wrap card">
         <div class="card-title"><span>&#127942; Leaderboard</span><span id="lbCount">0 players</span></div>
         <div id="leaderboard"></div>
-        <div class="lb-note">Ranked by Elo. Accounts start at 1000. Bot ratings: Easy 800, Medium 1200, Hard 1600. Online games and bot games both change your Elo (K = 32).</div>
+        <div class="lb-note">Ranked by Elo. Accounts start at 1000. Online games against real players change your Elo (K = 32). Bot games are practice: no Elo and no coins.</div>
+      </div>
+    </section>
+
+    <!-- SHOP -->
+    <section id="viewShop" class="view">
+      <div class="lb-wrap card">
+        <div class="card-title"><span>&#128717;&#65039; Item shop</span><span id="shopDay"></span></div>
+        <div class="shop-head">
+          <div class="shop-coins" id="shopCoins">0 coins</div>
+          <div class="admin-meta" id="shopTimer"></div>
+        </div>
+        <div id="shopItems" class="shop-grid"></div>
+        <div class="card-title" style="margin-top:16px"><span>Your hats</span></div>
+        <div id="shopOwned" class="shop-owned"></div>
+        <div class="lb-note">Win games against real players in Online mode to earn coins (+20 for a win, +5 for a draw). Hats sit on your pieces on the board. A new shop opens every day at midnight UTC. Bot games give no coins.</div>
       </div>
     </section>
   </main>
@@ -443,6 +495,17 @@
         <button type="submit" class="btn btn-primary wide" id="authSubmit">Log in</button>
       </form>
       <div class="modal-note">Create a free account to play, save your Elo and join the leaderboard.</div>
+    </div>
+  </div>
+
+  <!-- BAN / NOTICE MODAL -->
+  <div id="banModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Notice">
+    <div class="modal-card">
+      <button class="modal-x" id="banClose" type="button" aria-label="Close">&times;</button>
+      <div class="card-title" style="margin-bottom:6px"><span id="banTitle">Notice</span></div>
+      <div id="banText" class="ban-text"></div>
+      <div id="banNote" class="modal-note"></div>
+      <button type="button" class="btn btn-ghost wide" id="banOk" style="margin-top:12px">OK</button>
     </div>
   </div>
 
@@ -502,11 +565,16 @@
     const colorBtns = Array.from(document.querySelectorAll('[data-color]'));
     const modeBtns = Array.from(document.querySelectorAll('[data-mode]'));
     const tabPlay = $('tabPlay'), tabBoard = $('tabBoard'), viewPlay = $('viewPlay'), viewBoard = $('viewBoard');
+    const tabShop = $('tabShop'), viewShop = $('viewShop');
     const accountBox = $('accountBox'), leaderboardEl = $('leaderboard'), lbCountEl = $('lbCount');
     const onlinePanelEl = $('onlinePanel'), settingsLocalEl = $('settingsLocal'), colorRowEl = $('colorRow');
     const tabAdmin = $('tabAdmin'), viewAdmin = $('viewAdmin'), announceBarEl = $('announceBar'), announceTextEl = $('announceText');
     const announceInputEl = $('announceInput'), announceSendEl = $('announceSend'), announceClearEl = $('announceClear'), adminUsersEl = $('adminUsers');
     const announceHideEl = $('announceHide'), boardGateEl = $('boardGate'), gateSignupEl = $('gateSignup'), gateLoginEl = $('gateLogin');
+    const cmdInputEl = $('cmdInput'), cmdRunEl = $('cmdRun'), cmdOutEl = $('cmdOut');
+    const mailKeyEl = $('mailKeyInput'), mailFromEl = $('mailFromInput'), mailSaveEl = $('mailSave'), mailStatusEl = $('mailStatus');
+    const shopDayEl = $('shopDay'), shopCoinsEl = $('shopCoins'), shopTimerEl = $('shopTimer'), shopItemsEl = $('shopItems'), shopOwnedEl = $('shopOwned');
+    const banModal = $('banModal'), banTitleEl = $('banTitle'), banTextEl = $('banText'), banNoteEl = $('banNote'), banCloseEl = $('banClose'), banOkEl = $('banOk');
     const authModal = $('authModal'), authForm = $('authForm'), authEmailEl = $('authEmail'), authPassEl = $('authPass');
     const authNameEl = $('authName'), authErrorEl = $('authError'), authSubmitEl = $('authSubmit'), fldName = $('fldName');
     const authModeBtns = Array.from(document.querySelectorAll('[data-auth]'));
@@ -552,7 +620,12 @@
         handleAuthLost();
         throw new Error('Your login expired. Please log in again.');
       }
-      if (!res.ok) throw new Error((data && data.error) || ('Request failed (' + res.status + ')'));
+      if (!res.ok) {
+        const err = new Error((data && data.error) || ('Request failed (' + res.status + ')'));
+        err.banned = !!(data && data.banned);
+        err.reason = data && data.reason;
+        throw err;
+      }
       return data;
     }
     function clearLocalLogin(statusMsg) {
@@ -775,6 +848,16 @@
     /* ------------------------------------------------------------ */
     /* Rendering                                                    */
     /* ------------------------------------------------------------ */
+    function pieceHat(p) {
+      const col = C.isWhite(p) ? 'w' : 'b';
+      if (mode === 'bot') return account && col === playerColor ? (account.hat || '') : '';
+      if (mode === 'online' && onlineGame) {
+        const side = col === 'w' ? onlineGame.white : onlineGame.black;
+        if (col === onlineGame.yourColor && account && account.hat) return account.hat;
+        return (side && side.hat) || '';
+      }
+      return '';
+    }
     function setStatus(text) { statusText = text; statusTextEl.textContent = text; }
 
     function render() {
@@ -812,6 +895,8 @@
             const el = document.createElement('span');
             el.className = 'piece ' + (C.isWhite(p) ? 'white' : 'black');
             el.textContent = GLYPH[p.toUpperCase()];
+            const hat = pieceHat(p);
+            if (hat) { const h = document.createElement('span'); h.className = 'hat'; h.textContent = hat; el.appendChild(h); }
             sq.appendChild(el);
           }
           sq.addEventListener('click', onSquareClick);
@@ -1065,11 +1150,10 @@
       api('/api/bot/result', { body: { difficulty: difficulty, outcome: outcome } }).then(function (r) {
         account = Object.assign({}, account, r.user);
         renderAccount();
-        const sign = r.delta >= 0 ? '+' : '';
-        coachSay(base + ' Your Elo is now ' + r.user.elo + ' (' + sign + r.delta + ').', { grade: outcome === 'win' ? 'Best' : null });
+        coachSay(base + ' This is a practice game, so your Elo stays at ' + r.user.elo + '. Play Online to earn Elo and coins.', { grade: outcome === 'win' ? 'Best' : null });
         loadLeaderboard();
       }).catch(function (err) {
-        coachSay(base + ' I could not save your Elo: ' + err.message);
+        coachSay(base + ' I could not save that game: ' + err.message);
       });
     }
 
@@ -1244,8 +1328,10 @@
         const d = g.eloDelta && g.eloDelta[g.yourColor === 'w' ? 'white' : 'black'];
         let deltaTxt = '';
         if (d) deltaTxt = ' Your Elo: ' + d.before + ' \u2192 ' + d.after + ' (' + (d.after - d.before >= 0 ? '+' : '') + (d.after - d.before) + ').';
+        let coinTxt = '';
+        if (g.coinsEarned > 0) coinTxt = ' You earned ' + g.coinsEarned + ' coins.';
         const base = outcome === 'win' ? 'You beat ' + opp.name + '! Great game.' : outcome === 'loss' ? opp.name + ' got you this time. Rematch?' : 'A draw with ' + opp.name + '.';
-        coachSay(base + deltaTxt, { mood: outcome === 'win' ? 'happy' : outcome === 'loss' ? 'wow' : 'calm', grade: outcome === 'win' ? 'Best' : null });
+        coachSay(base + deltaTxt + coinTxt, { mood: outcome === 'win' ? 'happy' : outcome === 'loss' ? 'wow' : 'calm', grade: outcome === 'win' ? 'Best' : null });
         loadLeaderboard();
       }
     }
@@ -1325,6 +1411,7 @@
         const res = g.result === 'draw' ? 'Draw' : (g.result === g.yourColor ? 'You won' : 'You lost');
         let txt = res + ' vs ' + opp.name + ' (' + reasonText(g.reason) + ').';
         if (d) txt += ' Elo ' + d.before + ' \u2192 ' + d.after + '.';
+        if (g.coinsEarned > 0) txt += ' +' + g.coinsEarned + ' coins.';
         const box = mkEl('div', 'lobby-active');
         box.appendChild(mkEl('span', '', txt));
         const bb = mkEl('button', 'btn btn-primary', 'Back to lobby');
@@ -1383,14 +1470,20 @@
           const u = JSON.parse(e.data);
           account = Object.assign({}, account, u);
           renderAccount();
+          render();
         } catch (err) { /* ignore */ }
       });
       es.addEventListener('announce', function (e) {
         try { setAnnouncement(JSON.parse(e.data).text || ''); } catch (err) { /* ignore */ }
       });
-      es.addEventListener('banned', function () {
-        try { localStorage.removeItem('ga_token'); } catch (e) { /* ignore */ }
-        alert('Your account was banned by the owner.');
+      es.addEventListener('banned', function (e) {
+        let reason = '';
+        try { reason = JSON.parse(e.data).reason || ''; } catch (err) { /* ignore */ }
+        try { localStorage.removeItem('ga_token'); localStorage.setItem('ga_ban_msg', reason); } catch (err) { /* ignore */ }
+        location.reload();
+      });
+      es.addEventListener('kicked', function () {
+        try { localStorage.removeItem('ga_token'); localStorage.setItem('ga_kick_msg', '1'); } catch (err) { /* ignore */ }
         location.reload();
       });
     }
@@ -1443,6 +1536,7 @@
         wrap.appendChild(ow);
       }
       wrap.appendChild(mkEl('span', 'elo-pill', account.elo + ' Elo'));
+      wrap.appendChild(mkEl('span', 'coin-pill', account.coins < 0 ? '\u221e coins' : (account.coins || 0) + ' coins'));
       box.appendChild(wrap);
       const lo = mkEl('button', 'btn btn-ghost small', 'Log out');
       lo.onclick = logout;
@@ -1483,7 +1577,8 @@
         const hello = 'Welcome' + (account.owner ? ', boss. The Owner tag is yours.' : ', ' + account.name + '!') + ' You are at ' + account.elo + ' Elo.';
         coachSay(hello, { mood: 'happy' });
       } catch (e) {
-        authErrorEl.textContent = e.message;
+        if (e.banned) { closeAuth(); showBanNotice(e.reason || ''); }
+        else authErrorEl.textContent = e.message;
       } finally {
         authSubmitEl.disabled = false;
       }
@@ -1569,15 +1664,19 @@
       if (name === 'admin' && !(account && account.owner)) name = 'play';
       tabPlay.classList.toggle('active', name === 'play');
       tabBoard.classList.toggle('active', name === 'board');
+      tabShop.classList.toggle('active', name === 'shop');
       tabAdmin.classList.toggle('active', name === 'admin');
       viewPlay.classList.toggle('active', name === 'play');
       viewBoard.classList.toggle('active', name === 'board');
+      viewShop.classList.toggle('active', name === 'shop');
       viewAdmin.classList.toggle('active', name === 'admin');
       if (name === 'board') loadLeaderboard();
-      if (name === 'admin') { announceInputEl.value = currentAnnouncement || ''; renderAdminUsers(); }
+      if (name === 'shop') loadShop();
+      if (name === 'admin') { announceInputEl.value = currentAnnouncement || ''; renderAdminUsers(); loadMailStatus(); }
     }
     tabPlay.addEventListener('click', function () { showView('play'); });
     tabBoard.addEventListener('click', function () { showView('board'); });
+    tabShop.addEventListener('click', function () { showView('shop'); });
     tabAdmin.addEventListener('click', function () { showView('admin'); });
 
     newGameBtn.addEventListener('click', function () { if (!account) { openAuth('signup'); return; } newGame(true); });
@@ -1849,15 +1948,153 @@
       });
     }
     async function toggleBan(u) {
+      let body;
+      if (u.banned) body = { userId: u.id, banned: false };
+      else {
+        const reason = prompt('Ban ' + u.name + '? Type a short reason. The player sees it on screen, and we email it to them.', 'You broke the rules of GrandArena.');
+        if (reason === null) return;
+        body = { userId: u.id, banned: true, reason: reason };
+      }
       try {
-        await api('/api/admin/ban', { body: { userId: u.id, banned: !u.banned } });
-        coachSay(u.name + (u.banned ? ' is unbanned.' : ' is banned.'), { mood: 'calm' });
+        const r = await api('/api/admin/ban', { body: body });
+        let msg = u.name + (u.banned ? ' is unbanned.' : ' is banned. They see the ban reason on screen.');
+        if (!u.banned) msg += r.emailSent ? ' We also sent the reason to ' + u.email + '.' : ' Email was not sent: ' + (r.emailError || 'not set up') + '.';
+        coachSay(msg, { mood: 'calm' });
         renderAdminUsers();
       } catch (e) { coachSay(e.message, { mood: 'wow' }); }
     }
     announceSendEl.addEventListener('click', function () { sendAnnouncement(announceInputEl.value); });
     announceClearEl.addEventListener('click', function () { announceInputEl.value = ''; sendAnnouncement(''); });
     announceInputEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); sendAnnouncement(announceInputEl.value); } });
+
+    /* Owner commands */
+    async function runCommand() {
+      const text = cmdInputEl.value.trim();
+      if (!text) return;
+      try {
+        const r = await api('/api/admin/command', { body: { text: text } });
+        cmdOutEl.textContent = r.output || 'Done.';
+        cmdInputEl.value = '';
+        renderAdminUsers();
+        if (/^\/?(announce|clear)/i.test(text)) announceInputEl.value = currentAnnouncement || '';
+      } catch (e) { cmdOutEl.textContent = e.message; }
+    }
+    cmdRunEl.addEventListener('click', runCommand);
+    cmdInputEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); runCommand(); } });
+
+    /* Ban email settings */
+    async function loadMailStatus() {
+      try {
+        const r = await api('/api/admin/mail');
+        if (r.from) mailFromEl.value = r.from;
+        mailStatusEl.textContent = r.hasKey
+          ? 'Email is ready. Ban messages go out from ' + (r.from || 'your sender email') + '.'
+          : 'No email key yet. A banned player still sees the ban message in the site, but no email goes out.';
+      } catch (e) { mailStatusEl.textContent = e.message; }
+    }
+    mailSaveEl.addEventListener('click', async function () {
+      try {
+        const key = mailKeyEl.value.trim();
+        const from = mailFromEl.value.trim();
+        const r = await api('/api/admin/mail', { body: { key: key, from: from } });
+        mailKeyEl.value = '';
+        mailStatusEl.textContent = r.hasKey
+          ? 'Email saved. Ban messages go out from ' + (r.from || from) + '.'
+          : 'Sender email saved. Add your Brevo key to turn on ban emails.';
+      } catch (e) { mailStatusEl.textContent = e.message; }
+    });
+
+    /* Ban and kick notices */
+    function showNotice(title, text, note) {
+      banTitleEl.textContent = title;
+      banTextEl.textContent = text || '';
+      banNoteEl.textContent = note || '';
+      banModal.classList.remove('hidden');
+    }
+    function showBanNotice(reason) {
+      showNotice('Your account is banned', reason || 'You broke the rules of GrandArena.', 'You cannot play or log in with this account. If you think this is a mistake, contact the owner.');
+    }
+    function closeNotice() { banModal.classList.add('hidden'); }
+    banCloseEl.addEventListener('click', closeNotice);
+    banOkEl.addEventListener('click', closeNotice);
+
+    /* Daily shop */
+    let shopData = null;
+    function fmtLeft(ms) {
+      const m = Math.max(0, Math.floor(ms / 60000));
+      const h = Math.floor(m / 60);
+      return h > 0 ? h + 'h ' + (m % 60) + 'm' : m + 'm';
+    }
+    async function loadShop() {
+      if (!account) {
+        shopItemsEl.innerHTML = ''; shopOwnedEl.innerHTML = '';
+        shopCoinsEl.textContent = ''; shopDayEl.textContent = '';
+        shopTimerEl.textContent = 'Log in to open the shop.';
+        return;
+      }
+      try { shopData = await api('/api/shop'); }
+      catch (e) { shopItemsEl.innerHTML = ''; shopTimerEl.textContent = e.message; return; }
+      renderShop();
+    }
+    function renderShop() {
+      if (!shopData) return;
+      const d = new Date(shopData.day + 'T00:00:00Z');
+      shopDayEl.textContent = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+      shopCoinsEl.textContent = shopData.coins < 0 ? '\u221e coins (owner)' : (shopData.coins || 0) + ' coins';
+      shopTimerEl.textContent = 'New items in ' + fmtLeft(shopData.msLeft);
+      shopItemsEl.innerHTML = '';
+      shopData.items.forEach(function (it) {
+        const card = mkEl('div', 'shop-item' + (it.owned ? ' owned' : ''));
+        card.appendChild(mkEl('div', 'shop-emoji', it.emoji));
+        card.appendChild(mkEl('div', 'shop-name', it.name));
+        card.appendChild(mkEl('div', 'shop-desc', it.desc));
+        card.appendChild(mkEl('div', 'shop-price', shopData.coins < 0 ? 'Free for the owner' : '\uD83E\uDE99 ' + it.price));
+        if (it.owned) {
+          const eq = shopData.equipped === it.id;
+          const b = mkEl('button', 'btn small ' + (eq ? 'btn-ghost' : 'btn-green'), eq ? 'Unequip' : 'Equip');
+          b.onclick = function () { equipItem(eq ? null : it.id); };
+          card.appendChild(b);
+        } else {
+          const poor = shopData.coins >= 0 && shopData.coins < it.price;
+          const b = mkEl('button', 'btn small btn-primary', shopData.coins < 0 ? 'Take' : poor ? 'Need more coins' : 'Buy');
+          b.disabled = poor;
+          b.onclick = function () { buyItem(it.id); };
+          card.appendChild(b);
+        }
+        shopItemsEl.appendChild(card);
+      });
+      shopOwnedEl.innerHTML = '';
+      if (!shopData.owned.length) { shopOwnedEl.appendChild(mkEl('div', 'owned-empty', 'You have no hats yet. Buy one above!')); return; }
+      shopData.owned.forEach(function (it) {
+        const chip = mkEl('div', 'owned-chip');
+        chip.appendChild(mkEl('span', '', it.emoji + ' ' + it.name));
+        const eq = shopData.equipped === it.id;
+        const b = mkEl('button', 'btn small ' + (eq ? 'btn-ghost' : 'btn-green'), eq ? 'Unequip' : 'Equip');
+        b.onclick = function () { equipItem(eq ? null : it.id); };
+        chip.appendChild(b);
+        shopOwnedEl.appendChild(chip);
+      });
+    }
+    async function buyItem(id) {
+      try {
+        const r = await api('/api/shop/buy', { body: { itemId: id } });
+        account = Object.assign({}, account, r.user);
+        renderAccount();
+        coachSay(r.autoEquipped ? 'You bought it! It is on your pieces now.' : 'You bought it! Press Equip to wear it on your pieces.', { mood: 'happy' });
+        await loadShop();
+        render();
+      } catch (e) { coachSay(e.message, { mood: 'wow' }); }
+    }
+    async function equipItem(id) {
+      try {
+        const r = await api('/api/shop/equip', { body: { itemId: id || null } });
+        account = Object.assign({}, account, r.user);
+        renderAccount();
+        render();
+        coachSay(id ? 'Hat on! Look at your pieces on the board.' : 'Hat removed.', { mood: 'happy' });
+        await loadShop();
+      } catch (e) { coachSay(e.message, { mood: 'wow' }); }
+    }
 
     /* ------------------------------------------------------------ */
     /* Start                                                        */
@@ -1881,6 +2118,11 @@
       } else ttsMode = 'browser';
     }).catch(function () { ttsMode = 'browser'; });
     fetch('/api/site').then(r => r.json()).then(function (j) { setAnnouncement((j && j.announcement) || ''); }).catch(function () { /* ignore */ });
+    try {
+      const banMsg = localStorage.getItem('ga_ban_msg');
+      if (banMsg !== null) { localStorage.removeItem('ga_ban_msg'); showBanNotice(banMsg); }
+      if (localStorage.getItem('ga_kick_msg')) { localStorage.removeItem('ga_kick_msg'); showNotice('You were logged out', 'The owner logged you out. You can log in again any time.', ''); }
+    } catch (e) { /* ignore */ }
     newGame(false);
     restoreSession();
     coachSay("Hey! I'm your coach. I grade every move you make, and I'll warn you when something is hanging. Tap Hint if you get stuck. Let's play.", { mood: 'happy' });

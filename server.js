@@ -23,6 +23,10 @@ const START_ELO = 1000;
 const K_FACTOR = 32;
 const SESSION_DAYS = 30;
 const BOT_ELO = { easy: 800, medium: 1200, hard: 1600 };
+const START_COINS = 50;
+const WIN_COINS = 20;
+const DRAW_COINS = 5;
+const DEFAULT_BAN_REASON = 'You broke the rules of GrandArena.';
 /* Load simple KEY=VALUE lines from .env if the file exists */
 try {
   const envPath = path.join(__dirname, '.env');
@@ -108,11 +112,66 @@ function findUserByEmail(email) {
   return db.users.find(u => u.email === e) || null;
 }
 function isOwner(user) { return !!user && user.email === OWNER_EMAIL; }
+/* ------------------------------------------------------------------ */
+/* Coins, hats and the daily shop                                      */
+/* ------------------------------------------------------------------ */
+const ITEMS = [
+  { id: 'cap', name: 'Cool Cap', emoji: '🧢', price: 40, desc: 'A simple cap. Every pawn looks faster with it.' },
+  { id: 'bow', name: 'Pink Bow', emoji: '🎀', price: 35, desc: 'Small, sweet and very stylish.' },
+  { id: 'flower', name: 'Flower Crown', emoji: '🌸', price: 50, desc: 'A spring crown for your pieces.' },
+  { id: 'sunhat', name: 'Sun Hat', emoji: '👒', price: 55, desc: 'Ready for a sunny day at the board.' },
+  { id: 'mushroom', name: 'Mushroom Cap', emoji: '🍄', price: 60, desc: 'A funny toadstool hat. The pawns love it.' },
+  { id: 'helmet', name: 'Tiny Helmet', emoji: '⛑️', price: 65, desc: 'Safety first, even for your king.' },
+  { id: 'grad', name: 'Grad Cap', emoji: '🎓', price: 70, desc: 'For the smartest piece on the board.' },
+  { id: 'shades', name: 'Cool Shades', emoji: '😎', price: 75, desc: 'Too cool to lose. Maybe.' },
+  { id: 'tophat', name: 'Top Hat', emoji: '🎩', price: 80, desc: 'A classic fancy hat.' },
+  { id: 'tank', name: 'Army Helmet', emoji: '🪖', price: 85, desc: 'Your pieces mean business.' },
+  { id: 'pumpkin', name: 'Pumpkin Head', emoji: '🎃', price: 90, desc: 'Spooky and playful. Boo!' },
+  { id: 'star', name: 'Star Halo', emoji: '⭐', price: 100, desc: 'A bright star above every piece.' },
+  { id: 'crown', name: 'Royal Crown', emoji: '👑', price: 150, desc: 'The grand hat. True GrandArena style.' },
+  { id: 'fire', name: 'Flame Crown', emoji: '🔥', price: 130, desc: 'Your pieces are on fire. Hot streak!' },
+  { id: 'gem', name: 'Diamond', emoji: '💎', price: 200, desc: 'The rarest and shiniest hat in the shop.' }
+];
+const SHOP_SIZE = 5;
+function itemById(id) { return ITEMS.find(i => i.id === id) || null; }
+function dayKey(d) { d = d || new Date(); return d.toISOString().slice(0, 10); }
+function daySeed(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function shopRng(seed) {
+  let t = seed;
+  return function () {
+    t += 0x6D2B79F5;
+    let r = Math.imul(t ^ (t >>> 15), 1 | t);
+    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
+}
+/* Same shop for everyone on the same day. It changes at midnight UTC. */
+function shopFor(day) {
+  const r = shopRng(daySeed('grandarena-shop-' + day));
+  const pool = ITEMS.slice().sort((a, b) => a.id.localeCompare(b.id));
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1));
+    const t = pool[i]; pool[i] = pool[j]; pool[j] = t;
+  }
+  return pool.slice(0, SHOP_SIZE).map(i => i.id);
+}
+function msToNextShop() {
+  const n = new Date();
+  return Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() + 1) - Date.now();
+}
+function coinsOf(u) { return isOwner(u) ? -1 : (u.coins || 0); }
+/* Give old accounts their starting coins and item list once. */
+for (const u of db.users) {
+  if (typeof u.coins !== 'number') u.coins = START_COINS;
+  if (!Array.isArray(u.items)) u.items = [];
+}
+
 function publicUser(u) {
-  return { id: u.id, name: u.name, elo: u.elo, wins: u.wins, losses: u.losses, draws: u.draws, owner: isOwner(u), banned: !!u.banned };
+  const it = u.equipped && itemById(u.equipped);
+  return { id: u.id, name: u.name, elo: u.elo, wins: u.wins, losses: u.losses, draws: u.draws, owner: isOwner(u), banned: !!u.banned, hat: it ? it.emoji : '' };
 }
 function selfUser(u) {
-  return Object.assign(publicUser(u), { email: u.email });
+  return Object.assign(publicUser(u), { email: u.email, coins: coinsOf(u), items: Array.isArray(u.items) ? u.items.slice() : [], equipped: u.equipped || null });
 }
 function authUser(req) {
   const h = req.headers['authorization'] || '';
@@ -162,7 +221,8 @@ function gameForClient(g, viewerId) {
     id: g.id, status: g.status, state: g.state, moves: g.moves, lastMove: g.lastMove,
     white: publicUser(findUser(g.whiteId)), black: publicUser(findUser(g.blackId)),
     yourColor: viewerId === g.whiteId ? 'w' : viewerId === g.blackId ? 'b' : null,
-    result: g.result || null, reason: g.reason || null, eloDelta: g.eloDelta || null
+    result: g.result || null, reason: g.reason || null, eloDelta: g.eloDelta || null,
+    coinsEarned: g.coinDelta ? (viewerId === g.whiteId ? g.coinDelta.white : g.coinDelta.black) : 0
   };
 }
 function emitGame(g) {
@@ -218,6 +278,13 @@ function finishGame(g, result, reason) {
   if (result === 'white') { w.wins += 1; b.losses += 1; }
   else if (result === 'black') { b.wins += 1; w.losses += 1; }
   else { w.draws += 1; b.draws += 1; }
+  /* Real online games pay coins. The owner has unlimited coins already. */
+  const coins = { white: 0, black: 0 };
+  if (!isOwner(w)) coins.white = result === 'white' ? WIN_COINS : result === 'draw' ? DRAW_COINS : 0;
+  if (!isOwner(b)) coins.black = result === 'black' ? WIN_COINS : result === 'draw' ? DRAW_COINS : 0;
+  w.coins = (w.coins || 0) + coins.white;
+  b.coins = (b.coins || 0) + coins.black;
+  g.coinDelta = coins;
   saveDB();
   toUser(w.id, 'account', selfUser(w));
   toUser(b.id, 'account', selfUser(b));
@@ -240,7 +307,7 @@ async function handleSignup(req, res) {
   const salt = crypto.randomBytes(16).toString('hex');
   const user = {
     id: db.nextId++, email, name, salt, hash: hashPassword(password, salt),
-    elo: START_ELO, wins: 0, losses: 0, draws: 0, createdAt: Date.now()
+    elo: START_ELO, wins: 0, losses: 0, draws: 0, coins: START_COINS, items: [], equipped: null, createdAt: Date.now()
   };
   db.users.push(user);
   const token = makeSession(user.id);
@@ -258,27 +325,21 @@ async function handleLogin(req, res) {
   const a = Buffer.from(hashPassword(password, user.salt), 'hex');
   const b = Buffer.from(user.hash, 'hex');
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return json(res, 401, { error: 'Wrong email or password.' });
-  if (user.banned) return json(res, 403, { error: 'This account is banned.' });
+  if (user.banned) {
+    const reason = user.banReason || DEFAULT_BAN_REASON;
+    return json(res, 403, { error: 'This account is banned. ' + reason, banned: true, reason: reason });
+  }
   const token = makeSession(user.id);
   saveDB();
   json(res, 200, { token, user: selfUser(user) });
 }
 
+/* Bot games are practice. No Elo, no coins, no win/loss record. */
 async function handleBotResult(req, res, user) {
   const body = await readBody(req);
-  const difficulty = ['easy', 'medium', 'hard'].includes(body.difficulty) ? body.difficulty : 'medium';
   const outcome = ['win', 'loss', 'draw'].includes(body.outcome) ? body.outcome : null;
   if (!outcome) return json(res, 400, { error: 'Bad outcome.' });
-  const bot = BOT_ELO[difficulty];
-  const score = outcome === 'win' ? 1 : outcome === 'draw' ? 0.5 : 0;
-  const before = user.elo;
-  const after = eloNext(before, bot, score);
-  user.elo = after;
-  if (outcome === 'win') user.wins += 1;
-  else if (outcome === 'loss') user.losses += 1;
-  else user.draws += 1;
-  saveDB();
-  json(res, 200, { user: selfUser(user), delta: after - before, before, after });
+  json(res, 200, { user: selfUser(user), delta: 0, before: user.elo, after: user.elo, casual: true });
 }
 
 async function handleChallengeCreate(req, res, user) {
@@ -382,26 +443,260 @@ function handleAdminUsers(res, user) {
     .map(u => Object.assign(publicUser(u), { email: u.email, joined: u.createdAt || 0 }));
   json(res, 200, { users: list });
 }
-function handleBan(res, user, body) {
+/* ------------------------------------------------------------------ */
+/* Email (Brevo). Set BREVO_API_KEY + MAIL_FROM in env or in Admin.    */
+/* ------------------------------------------------------------------ */
+function mailConfig() {
+  return {
+    key: db.settings.mailKey || process.env.BREVO_API_KEY || '',
+    from: db.settings.mailFrom || process.env.MAIL_FROM || ''
+  };
+}
+async function sendEmail(to, subject, text) {
+  const cfg = mailConfig();
+  if (!cfg.key || !cfg.from) return { sent: false, error: 'Email is not set up yet. Add a Brevo key and sender email in the Admin tab.' };
+  try {
+    const r = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: { 'api-key': cfg.key, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ sender: { name: 'GrandArena', email: cfg.from }, to: [{ email: String(to) }], subject: subject, textContent: text })
+    });
+    if (!r.ok) {
+      let msg = 'Email service error ' + r.status;
+      try { const j = await r.json(); if (j && j.message) msg = String(j.message).slice(0, 200); } catch (e) { /* not json */ }
+      return { sent: false, error: msg };
+    }
+    return { sent: true };
+  } catch (e) {
+    return { sent: false, error: 'Could not reach the email service.' };
+  }
+}
+
+/* Ban, unban and kick. A ban logs the player out, tells them why, and sends an email. */
+async function applyBan(target, reason) {
+  target.banned = true;
+  target.bannedAt = Date.now();
+  target.banReason = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 200) || DEFAULT_BAN_REASON;
+  const qi = queue.indexOf(target.id);
+  if (qi >= 0) queue.splice(qi, 1);
+  for (const t of Object.keys(db.sessions)) if (db.sessions[t].userId === target.id) delete db.sessions[t];
+  const set = sse.get(target.id);
+  if (set) {
+    for (const r of set) { try { sendSSE(r, 'banned', { reason: target.banReason }); r.end(); } catch (e) { /* ignore */ } }
+    sse.delete(target.id);
+  }
+  saveDB();
+  broadcastLobby();
+  const text = 'Hi ' + target.name + ',\n\nYour GrandArena account was banned by the owner.\n\nReason: ' + target.banReason +
+    '\n\nYou can no longer log in or play with this account. If you think this is a mistake, contact the owner.\n\n- GrandArena';
+  return sendEmail(target.email, 'Your GrandArena account was banned', text);
+}
+function applyUnban(target) {
+  target.banned = false;
+  delete target.banReason;
+  delete target.bannedAt;
+  saveDB();
+  broadcastLobby();
+}
+function kickUser(target) {
+  const qi = queue.indexOf(target.id);
+  if (qi >= 0) queue.splice(qi, 1);
+  for (const t of Object.keys(db.sessions)) if (db.sessions[t].userId === target.id) delete db.sessions[t];
+  const set = sse.get(target.id);
+  if (set) {
+    for (const r of set) { try { sendSSE(r, 'kicked', {}); r.end(); } catch (e) { /* ignore */ } }
+    sse.delete(target.id);
+  }
+  saveDB();
+  broadcastLobby();
+}
+async function handleBan(res, user, body) {
   if (!isOwner(user)) return json(res, 403, { error: 'Only the owner can ban players.' });
   const target = findUser(Number(body.userId));
   if (!target) return json(res, 404, { error: 'Player not found.' });
   if (target.id === user.id) return json(res, 400, { error: 'You cannot ban yourself.' });
   if (isOwner(target)) return json(res, 400, { error: 'The owner account cannot be banned.' });
-  target.banned = !!body.banned;
-  if (target.banned) {
-    const qi = queue.indexOf(target.id);
-    if (qi >= 0) queue.splice(qi, 1);
-    for (const t of Object.keys(db.sessions)) if (db.sessions[t].userId === target.id) delete db.sessions[t];
-    const set = sse.get(target.id);
-    if (set) {
-      for (const r of set) { try { sendSSE(r, 'banned', {}); r.end(); } catch (e) { /* ignore */ } }
-      sse.delete(target.id);
+  if (!body.banned) {
+    applyUnban(target);
+    return json(res, 200, { ok: true, user: publicUser(target), emailSent: false });
+  }
+  const mail = await applyBan(target, body.reason);
+  json(res, 200, { ok: true, user: publicUser(target), emailSent: !!mail.sent, emailError: mail.error || '' });
+}
+
+/* ------------------------------------------------------------------ */
+/* Owner commands (typed in Admin)                                     */
+/* ------------------------------------------------------------------ */
+function findPlayer(query) {
+  const q = String(query || '').trim();
+  if (!q) return null;
+  if (/^\d+$/.test(q)) { const u = findUser(Number(q)); if (u) return u; }
+  const l = q.toLowerCase();
+  return db.users.find(u => u.name.toLowerCase() === l)
+    || db.users.find(u => u.email === l)
+    || db.users.find(u => u.name.toLowerCase().startsWith(l))
+    || null;
+}
+const CMD_HELP = [
+  '/coins <player|all> <amount>   give or take coins (use a minus number to take)',
+  '/elo <player> <rating>         set a player Elo, e.g. /elo Bob 1200',
+  '/resetelo <player>             set Elo back to 1000',
+  '/rename <player> <new name>    change a player name',
+  '/ban <player> [reason]         ban a player and email them the reason',
+  '/unban <player>                let a player back in',
+  '/kick <player>                 log a player out (no ban)',
+  '/announce <text>               post a public announcement',
+  '/clear                         take down the announcement',
+  '/users                         list players and coins',
+  '/help                          show this list'
+].join('\n');
+function cmdArgs(rest) {
+  const m = rest.match(/^(\S+)(?:\s+([\s\S]*))?$/);
+  return m ? { first: m[1], tail: (m[2] || '').trim() } : { first: '', tail: '' };
+}
+async function handleAdminCommand(req, res, user) {
+  if (!isOwner(user)) return json(res, 403, { error: 'Only the owner can run commands.' });
+  const body = await readBody(req);
+  const raw = String(body.text || '').trim().replace(/^\//, '');
+  if (!raw) return json(res, 400, { error: 'Type a command. Try /help.' });
+  const sp = raw.search(/\s/);
+  const cmd = (sp < 0 ? raw : raw.slice(0, sp)).toLowerCase();
+  const rest = sp < 0 ? '' : raw.slice(sp).trim();
+  const { first, tail } = cmdArgs(rest);
+  const needPlayer = () => findPlayer(first);
+  let out = '';
+  try {
+    if (cmd === 'help') out = CMD_HELP;
+    else if (cmd === 'users') {
+      out = db.users.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(u => {
+        const tags = [];
+        if (isOwner(u)) tags.push('owner');
+        if (u.banned) tags.push('BANNED');
+        if (isOnline(u.id)) tags.push('online');
+        return '#' + u.id + ' ' + u.name + ' - ' + u.elo + ' Elo, ' + (isOwner(u) ? 'unlimited' : (u.coins || 0)) + ' coins' + (tags.length ? ' (' + tags.join(', ') + ')' : '');
+      }).join('\n') || 'No players yet.';
+    } else if (cmd === 'announce') {
+      if (!rest) throw new Error('Use /announce <text>.');
+      const text = rest.replace(/\s+/g, ' ').slice(0, 300);
+      db.settings.announcement = text; saveDB(); broadcastAnnounce();
+      out = 'Announcement posted.';
+    } else if (cmd === 'clear') {
+      db.settings.announcement = ''; saveDB(); broadcastAnnounce();
+      out = 'Announcement taken down.';
+    } else if (cmd === 'coins') {
+      const amount = parseInt(tail, 10);
+      if (!first || isNaN(amount) || amount === 0) throw new Error('Use /coins <player|all> <amount>.');
+      if (first.toLowerCase() === 'all') {
+        let n = 0;
+        for (const u of db.users) { if (isOwner(u)) continue; u.coins = Math.max(0, (u.coins || 0) + amount); toUser(u.id, 'account', selfUser(u)); n += 1; }
+        saveDB();
+        out = (amount > 0 ? 'Gave ' : 'Took ') + Math.abs(amount) + ' coins ' + (amount > 0 ? 'to ' : 'from ') + n + ' players.';
+      } else {
+        const t = needPlayer(); if (!t) throw new Error('Player not found: ' + first);
+        if (isOwner(t)) throw new Error('The owner has unlimited coins.');
+        t.coins = Math.max(0, (t.coins || 0) + amount); saveDB(); toUser(t.id, 'account', selfUser(t));
+        out = t.name + ' now has ' + t.coins + ' coins.';
+      }
+    } else if (cmd === 'elo') {
+      const n = parseInt(tail, 10);
+      if (!first || isNaN(n) || n < 100 || n > 4000) throw new Error('Use /elo <player> <rating 100-4000>.');
+      const t = needPlayer(); if (!t) throw new Error('Player not found: ' + first);
+      t.elo = n; saveDB(); toUser(t.id, 'account', selfUser(t));
+      out = t.name + ' is now ' + n + ' Elo.';
+    } else if (cmd === 'resetelo') {
+      const t = needPlayer(); if (!t) throw new Error('Player not found: ' + first);
+      t.elo = START_ELO; saveDB(); toUser(t.id, 'account', selfUser(t));
+      out = t.name + ' is back at ' + START_ELO + ' Elo.';
+    } else if (cmd === 'rename') {
+      const nm = tail.trim();
+      if (!first || nm.length < 2 || nm.length > 18) throw new Error('Use /rename <player> <new name 2-18 characters>.');
+      const t = needPlayer(); if (!t) throw new Error('Player not found: ' + first);
+      const old = t.name; t.name = nm; saveDB(); toUser(t.id, 'account', selfUser(t)); broadcastLobby();
+      out = old + ' is now ' + nm + '.';
+    } else if (cmd === 'ban') {
+      const t = needPlayer(); if (!t) throw new Error('Player not found: ' + first);
+      if (t.id === user.id) throw new Error('You cannot ban yourself.');
+      if (isOwner(t)) throw new Error('The owner account cannot be banned.');
+      const mail = await applyBan(t, tail || '');
+      out = t.name + ' is banned. Reason: ' + t.banReason + (mail.sent ? '\nBan email sent to ' + t.email + '.' : '\nEmail was not sent: ' + mail.error);
+    } else if (cmd === 'unban') {
+      const t = needPlayer(); if (!t) throw new Error('Player not found: ' + first);
+      applyUnban(t); out = t.name + ' is unbanned.';
+    } else if (cmd === 'kick') {
+      const t = needPlayer(); if (!t) throw new Error('Player not found: ' + first);
+      if (t.id === user.id) throw new Error('You cannot kick yourself.');
+      kickUser(t); out = t.name + ' was logged out.';
+    } else {
+      throw new Error('Unknown command: /' + cmd + '. Type /help.');
     }
+  } catch (e) {
+    return json(res, 400, { error: e.message });
+  }
+  json(res, 200, { ok: true, output: out });
+}
+/* Ban email settings (saved by the owner in Admin). */
+function mailStatus(res, user) {
+  if (!isOwner(user)) return json(res, 403, { error: 'Only the owner can change email settings.' });
+  const cfg = mailConfig();
+  json(res, 200, { from: db.settings.mailFrom || '', hasKey: !!cfg.key, savedKey: !!db.settings.mailKey });
+}
+async function handleAdminMailSave(req, res, user) {
+  if (!isOwner(user)) return json(res, 403, { error: 'Only the owner can change email settings.' });
+  const body = await readBody(req);
+  const key = String(body.key || '').trim();
+  const from = String(body.from || '').trim().toLowerCase();
+  if (body.clearKey) delete db.settings.mailKey;
+  if (key) db.settings.mailKey = key.slice(0, 200);
+  if (from) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from)) return json(res, 400, { error: 'Enter a valid sender email.' });
+    db.settings.mailFrom = from;
   }
   saveDB();
-  broadcastLobby();
-  json(res, 200, { ok: true, user: publicUser(target) });
+  const cfg = mailConfig();
+  json(res, 200, { ok: true, from: db.settings.mailFrom || '', hasKey: !!cfg.key, savedKey: !!db.settings.mailKey });
+}
+
+/* ------------------------------------------------------------------ */
+/* Daily shop                                                          */
+/* ------------------------------------------------------------------ */
+function handleShopGet(res, user) {
+  const day = dayKey();
+  const owned = Array.isArray(user.items) ? user.items : [];
+  const items = shopFor(day).map(id => {
+    const it = itemById(id);
+    return { id: it.id, name: it.name, emoji: it.emoji, price: it.price, desc: it.desc, owned: owned.includes(it.id) };
+  });
+  const mine = owned.map(id => itemById(id)).filter(Boolean).map(it => ({ id: it.id, name: it.name, emoji: it.emoji }));
+  json(res, 200, { day: day, items: items, owned: mine, equipped: user.equipped || null, coins: coinsOf(user), msLeft: msToNextShop() });
+}
+async function handleShopBuy(req, res, user) {
+  const body = await readBody(req);
+  const it = itemById(String(body.itemId || ''));
+  if (!it) return json(res, 400, { error: 'Unknown item.' });
+  if (!shopFor(dayKey()).includes(it.id)) return json(res, 400, { error: 'That item is not in the shop today.' });
+  if (!Array.isArray(user.items)) user.items = [];
+  if (user.items.includes(it.id)) return json(res, 409, { error: 'You already own this item.' });
+  const owner = isOwner(user);
+  if (!owner && (user.coins || 0) < it.price) return json(res, 400, { error: 'Not enough coins. Win online games against real players to earn coins.' });
+  if (!owner) user.coins = (user.coins || 0) - it.price;
+  user.items.push(it.id);
+  const auto = !user.equipped;
+  if (auto) user.equipped = it.id;
+  saveDB();
+  toUser(user.id, 'account', selfUser(user));
+  json(res, 200, { ok: true, user: selfUser(user), autoEquipped: auto });
+}
+async function handleShopEquip(req, res, user) {
+  const body = await readBody(req);
+  const id = body.itemId ? String(body.itemId) : '';
+  if (id) {
+    if (!itemById(id)) return json(res, 400, { error: 'Unknown item.' });
+    if (!(user.items || []).includes(id)) return json(res, 400, { error: 'Buy this item first.' });
+    user.equipped = id;
+  } else user.equipped = null;
+  saveDB();
+  toUser(user.id, 'account', selfUser(user));
+  json(res, 200, { ok: true, user: selfUser(user) });
 }
 
 /* Quick matchmaking: players wait in one queue and the server pairs them automatically. */
@@ -648,6 +943,12 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/admin/users' && m === 'GET') return handleAdminUsers(res, user);
       if (p === '/api/admin/announce' && m === 'POST') return handleAnnounce(req, res, user);
       if (p === '/api/admin/ban' && m === 'POST') { const body = await readBody(req); return handleBan(res, user, body); }
+      if (p === '/api/admin/command' && m === 'POST') return handleAdminCommand(req, res, user);
+      if (p === '/api/admin/mail' && m === 'GET') return mailStatus(res, user);
+      if (p === '/api/admin/mail' && m === 'POST') return handleAdminMailSave(req, res, user);
+      if (p === '/api/shop' && m === 'GET') return handleShopGet(res, user);
+      if (p === '/api/shop/buy' && m === 'POST') return handleShopBuy(req, res, user);
+      if (p === '/api/shop/equip' && m === 'POST') return handleShopEquip(req, res, user);
       if (p === '/api/lobby' && m === 'GET') return json(res, 200, lobbyFor(user.id));
       if (p === '/api/queue/join' && m === 'POST') return handleQueueJoin(res, user);
       if (p === '/api/queue/leave' && m === 'POST') return handleQueueLeave(res, user);
