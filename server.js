@@ -112,6 +112,9 @@ function findUserByEmail(email) {
   return db.users.find(u => u.email === e) || null;
 }
 function isOwner(user) { return !!user && user.email === OWNER_EMAIL; }
+/* The bare name "Jay" belongs to the owner. Names like Jay432 are fine. */
+const RESERVED_NAMES = ['jay'];
+function nameReserved(name) { return RESERVED_NAMES.includes(String(name || '').trim().toLowerCase()); }
 /* ------------------------------------------------------------------ */
 /* Coins, hats and the daily shop                                      */
 /* ------------------------------------------------------------------ */
@@ -303,6 +306,7 @@ async function handleSignup(req, res) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json(res, 400, { error: 'Enter a valid email address.' });
   if (password.length < 6) return json(res, 400, { error: 'Password must be at least 6 characters.' });
   if (name.length < 2 || name.length > 18) return json(res, 400, { error: 'Name must be 2 to 18 characters.' });
+  if (nameReserved(name) && email !== OWNER_EMAIL) return json(res, 400, { error: 'The name Jay belongs to the owner. Add a number or letters, like Jay432.' });
   if (findUserByEmail(email)) return json(res, 409, { error: 'An account with this email already exists. Log in instead.' });
   const salt = crypto.randomBytes(16).toString('hex');
   const user = {
@@ -611,6 +615,7 @@ async function handleAdminCommand(req, res, user) {
       const nm = tail.trim();
       if (!first || nm.length < 2 || nm.length > 18) throw new Error('Use /rename <player> <new name 2-18 characters>.');
       const t = needPlayer(); if (!t) throw new Error('Player not found: ' + first);
+      if (nameReserved(nm) && !isOwner(t)) throw new Error('The name Jay belongs to the owner. Add a number or letters, like Jay432.');
       const old = t.name; t.name = nm; saveDB(); toUser(t.id, 'account', selfUser(t)); broadcastLobby();
       out = old + ' is now ' + nm + '.';
     } else if (cmd === 'ban') {

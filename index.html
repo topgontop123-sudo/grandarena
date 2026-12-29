@@ -426,8 +426,11 @@
         </div>
         <div class="lb-note">Everyone online sees this at the top of the site right away. It stays until you change it or press Take down. Any visitor can also hide the banner on their own screen with the &times; button.</div>
         <div class="card-title" style="margin-top:18px"><span>&#128683; Players (ban / unban)</span></div>
+        <div class="admin-row" style="margin-bottom:8px">
+          <input id="banReasonInput" class="name-input" type="text" maxlength="200" placeholder="Ban reason (shown to the player and sent by email)">
+        </div>
         <div id="adminUsers"></div>
-        <div class="lb-note">Only you can see player emails. A banned player is logged out at once, sees the ban reason on screen, and cannot log in again. If email is set up, the reason also goes to their email. You cannot ban yourself or the owner account.</div>
+        <div class="lb-note">Only you can see player emails. Type a reason in the Ban reason box, then press Ban on a player. That player is logged out at once, sees your reason on screen, and cannot log in again. If email is set up, the reason also goes to their email. You cannot ban yourself or the owner account.</div>
         <div class="card-title" style="margin-top:18px"><span>&#9000; Owner commands</span></div>
         <div class="admin-row">
           <input id="cmdInput" class="name-input" type="text" maxlength="300" placeholder="/coins Bob 100">
@@ -572,6 +575,7 @@
     const announceInputEl = $('announceInput'), announceSendEl = $('announceSend'), announceClearEl = $('announceClear'), adminUsersEl = $('adminUsers');
     const announceHideEl = $('announceHide'), boardGateEl = $('boardGate'), gateSignupEl = $('gateSignup'), gateLoginEl = $('gateLogin');
     const cmdInputEl = $('cmdInput'), cmdRunEl = $('cmdRun'), cmdOutEl = $('cmdOut');
+    const banReasonInputEl = $('banReasonInput');
     const mailKeyEl = $('mailKeyInput'), mailFromEl = $('mailFromInput'), mailSaveEl = $('mailSave'), mailStatusEl = $('mailStatus');
     const shopDayEl = $('shopDay'), shopCoinsEl = $('shopCoins'), shopTimerEl = $('shopTimer'), shopItemsEl = $('shopItems'), shopOwnedEl = $('shopOwned');
     const banModal = $('banModal'), banTitleEl = $('banTitle'), banTextEl = $('banText'), banNoteEl = $('banNote'), banCloseEl = $('banClose'), banOkEl = $('banOk');
@@ -987,8 +991,14 @@
         'Best move on the board. Love it!',
         'That is the best move! You are reading my mind.',
         'Top choice. Exactly what I would play.'
+      ],
+      Check: [
+        'Check! Nice \u2014 keep the pressure on.',
+        'That is check! Your attack is working.',
+        'Check! The king has to run.'
       ]
     };
+    let recentLines = [];
     function pickLine(key, ctx) {
       let pool = LINE_POOLS[key] ? LINE_POOLS[key].slice() : ['Good move.'];
       if ((key === 'Blunder' || key === 'Mistake') && ctx && ctx.threat) {
@@ -997,8 +1007,12 @@
           'Careful! I can take your ' + pieceName(ctx.threat) + ' on ' + C.sqName(ctx.threatSq) + ' after that.'
         ];
       }
-      let text = pool[Math.floor(Math.random() * pool.length)];
-      if (text === lastLine && pool.length > 1) text = pool[(pool.indexOf(text) + 1) % pool.length];
+      let fresh = pool.filter(t => recentLines.indexOf(t) < 0);
+      if (!fresh.length) fresh = pool.filter(t => t !== lastLine);
+      if (!fresh.length) fresh = pool;
+      const text = fresh[Math.floor(Math.random() * fresh.length)];
+      recentLines.push(text);
+      while (recentLines.length > 8) recentLines.shift();
       lastLine = text;
       return text;
     }
@@ -1036,15 +1050,27 @@
           }
         }
       }
-      let text;
-      if (grade) text = pickLine(grade, { threat: threat, threatSq: threatSq });
-      else if (captured) text = 'Good capture! You took my ' + pieceName(captured) + '.';
-      else text = 'Your move.';
-      if (botInCheck && grade !== 'Blunder' && grade !== 'Mistake' && grade !== 'Inaccuracy') {
-        text += ' And it is check \u2014 nice!';
-      }
+      /* Talk only when it matters, so the coach does not repeat every move. */
+      const bad = grade === 'Blunder' || grade === 'Mistake';
+      const capVal = captured ? (VAL[captured.toUpperCase()] || 0) : 0;
       const moodMap = { Best: 'happy', Excellent: 'happy', Good: 'calm', Inaccuracy: 'think', Mistake: 'wow', Blunder: 'wow' };
-      coachSay(text, { mood: moodMap[grade] || 'calm', grade: grade });
+      let mood = moodMap[grade] || 'calm';
+      let text = null;
+      if (bad) {
+        text = pickLine(grade, { threat: threat, threatSq: threatSq });
+      } else if (botInCheck) {
+        text = pickLine('Check', {});
+        mood = 'happy';
+      } else if (grade === 'Best' || grade === 'Excellent') {
+        if (Math.random() < 0.3) text = pickLine(grade, {});
+        else mood = 'happy';
+      } else if (capVal >= 500) {
+        if (Math.random() < 0.6) text = 'Great capture! You took my ' + pieceName(captured) + '.';
+      } else if (grade === 'Inaccuracy' && Math.random() < 0.4) {
+        text = pickLine(grade, {});
+      }
+      if (!text) { setMood(mood); return; }
+      coachSay(text, { mood: mood, grade: grade });
     }
 
     /* ------------------------------------------------------------ */
@@ -1951,14 +1977,16 @@
       let body;
       if (u.banned) body = { userId: u.id, banned: false };
       else {
-        const reason = prompt('Ban ' + u.name + '? Type a short reason. The player sees it on screen, and we email it to them.', 'You broke the rules of GrandArena.');
-        if (reason === null) return;
+        const reason = banReasonInputEl.value.trim() || 'You broke the rules of GrandArena.';
         body = { userId: u.id, banned: true, reason: reason };
       }
       try {
         const r = await api('/api/admin/ban', { body: body });
         let msg = u.name + (u.banned ? ' is unbanned.' : ' is banned. They see the ban reason on screen.');
-        if (!u.banned) msg += r.emailSent ? ' We also sent the reason to ' + u.email + '.' : ' Email was not sent: ' + (r.emailError || 'not set up') + '.';
+        if (!u.banned) {
+          msg += r.emailSent ? ' We also sent the reason to ' + u.email + '.' : ' Email was not sent: ' + (r.emailError || 'not set up') + '.';
+          banReasonInputEl.value = '';
+        }
         coachSay(msg, { mood: 'calm' });
         renderAdminUsers();
       } catch (e) { coachSay(e.message, { mood: 'wow' }); }
