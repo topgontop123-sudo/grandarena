@@ -553,6 +553,7 @@
     <!-- ADMIN (owner only) -->
     <section id="viewAdmin" class="view">
       <div class="lb-wrap card">
+        <div id="storageStatus" class="lb-note"></div>
         <div class="card-title"><span>&#128227; Public announcement</span></div>
         <div class="admin-row">
           <input id="announceInput" class="name-input" type="text" maxlength="300" placeholder="Type a message for everyone on the site...">
@@ -573,7 +574,7 @@
           <button id="cmdList" class="btn btn-ghost" type="button">Show all commands</button>
         </div>
         <pre id="cmdOut" class="cmd-out"></pre>
-        <div class="lb-note">Type <b>/help</b> or press <b>Show all commands</b> for the full list. Owner powers: <b>/pause [text]</b> freezes every online game, <b>/resume</b> lets everyone play again, <b>/announce Hello!</b>, <b>/clear</b>, <b>/coins all 50</b>, <b>/ban Bob rude</b>, <b>/kick Bob</b>.<br>Music for everyone: <b>/music never gonna give you up</b> (YouTube search), <b>/music https://youtu.be/dQw4w9WgXcQ</b> (YouTube link), <b>/music https://open.spotify.com/track/...</b> (Spotify link) or <b>/music stop</b>. <b>/song</b> works too.<br>Instant events (no countdown, they just happen): <b>/event quake The Earth Shakes</b>, <b>/event goldrush</b>, <b>/event fireworks</b>, <b>/event disco</b>, <b>/event pieces</b>, <b>/event meteor</b>, <b>/event storm</b>, <b>/event invasion</b> or <b>/event random</b>. Add seconds for a countdown: <b>/event storm 30 The Storm</b>. Stop it with <b>/event stop</b>. Everyone jumps to the board, the show closes by itself, the board spins and online wins pay double coins for 2 minutes.</div>
+        <div class="lb-note">Type <b>/help</b> or press <b>Show all commands</b> for the full list. Owner powers: <b>/pause [text]</b> freezes every online game, <b>/resume</b> lets everyone play again, <b>/announce Hello!</b>, <b>/clear</b>, <b>/coins all 50</b>, <b>/ban Bob rude</b>, <b>/kick Bob</b>, <b>/emails</b> (every account email, even offline players).<br>Music for everyone: <b>/music never gonna give you up</b> (YouTube search), <b>/music https://youtu.be/dQw4w9WgXcQ</b> (YouTube link), <b>/music https://open.spotify.com/track/...</b> (Spotify link) or <b>/music stop</b>. <b>/song</b> works too.<br>Instant events (no countdown, they just happen): <b>/event quake The Earth Shakes</b>, <b>/event goldrush</b>, <b>/event fireworks</b>, <b>/event disco</b>, <b>/event pieces</b>, <b>/event meteor</b>, <b>/event storm</b>, <b>/event invasion</b> or <b>/event random</b>. Add seconds for a countdown: <b>/event storm 30 The Storm</b>. Stop it with <b>/event stop</b>. Everyone jumps to the board, the show closes by itself, the board spins and online wins pay double coins for 2 minutes.</div>
         <div class="card-title" style="margin-top:18px"><span>&#9993; Ban email (Brevo or Mailjet)</span></div>
         <div class="admin-row">
           <select id="mailProvider">
@@ -1928,7 +1929,7 @@
       viewAdmin.classList.toggle('active', name === 'admin');
       if (name === 'board') loadLeaderboard();
       if (name === 'shop') loadShop();
-      if (name === 'admin') { announceInputEl.value = currentAnnouncement || ''; renderAdminUsers(); loadMailStatus(); showCmdList(); }
+      if (name === 'admin') { announceInputEl.value = currentAnnouncement || ''; renderAdminUsers(); loadMailStatus(); showCmdList(); loadStorageStatus(); }
     }
     tabPlay.addEventListener('click', function () { showView('play'); });
     tabBoard.addEventListener('click', function () { showView('board'); });
@@ -2522,6 +2523,20 @@
         announceInputEl.value = currentAnnouncement;
         coachSay(r.announcement ? 'Announcement posted for everyone.' : 'Announcement cleared.', { mood: 'calm' });
       } catch (e) { coachSay(e.message, { mood: 'wow' }); }
+    }
+    async function loadStorageStatus() {
+      const el = document.getElementById('storageStatus');
+      if (!el) return;
+      try {
+        const r = await api('/api/storage');
+        if (r.remote && r.loaded) {
+          el.textContent = '\u2705 Data safety: ON. Accounts, stats, emails and bans are saved to the cloud database (' + (r.users || 0) + ' accounts). They stay safe when the site restarts.';
+        } else if (r.remote && !r.loaded) {
+          el.textContent = '\u26A0\uFE0F Data safety: the cloud database is set but did not answer yet. The site keeps trying and will not overwrite the cloud copy. Check UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN in Render.';
+        } else {
+          el.textContent = '\u26A0\uFE0F Data safety: OFF. Accounts, stats, emails and bans are only on this server and can reset when Render restarts. Fix: make a free Upstash Redis database at console.upstash.com, then add UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN in Render > Environment.';
+        }
+      } catch (e) { el.textContent = ''; }
     }
     async function renderAdminUsers() {
       adminUsersEl.innerHTML = '';

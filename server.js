@@ -66,7 +66,7 @@ if (!db.settings || typeof db.settings !== 'object') db.settings = {};
 const KV_URL = String(process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/+$/, '');
 const KV_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || '';
 const KV_KEY = 'grandarena:db';
-let kvBusy = false, kvDirty = false;
+let kvBusy = false, kvDirty = false, kvLoaded = false, kvRetry = null;
 function kvConfigured() { return !!(KV_URL && KV_TOKEN); }
 async function kvGet() {
   const r = await fetch(KV_URL + '/get/' + encodeURIComponent(KV_KEY), { headers: { Authorization: 'Bearer ' + KV_TOKEN } });
@@ -81,7 +81,7 @@ async function kvSet(text) {
   if (!r.ok) throw new Error('remote set failed (' + r.status + ')');
 }
 function pushRemote() {
-  if (!kvConfigured()) return;
+  if (!kvConfigured() || !kvLoaded) return;
   kvDirty = true;
   if (kvBusy) return;
   kvBusy = true;
@@ -94,23 +94,51 @@ function pushRemote() {
     kvBusy = false;
   })();
 }
+/* Keep accounts that exist only in this server's copy (for example, signups made
+   during a short network outage). The cloud copy wins for accounts that exist in both. */
+function mergeDb(remote, local) {
+  const out = Object.assign({ users: [], sessions: {}, nextId: 1, settings: {} }, remote);
+  if (!out.settings || typeof out.settings !== 'object') out.settings = {};
+  if (!Array.isArray(out.users)) out.users = [];
+  if (!out.sessions || typeof out.sessions !== 'object') out.sessions = {};
+  const emails = new Set(out.users.map(u => String(u.email || '').toLowerCase()));
+  const ids = new Set(out.users.map(u => u.id));
+  for (const u of (local && local.users) || []) {
+    const em = String(u.email || '').toLowerCase();
+    if (!emails.has(em) && !ids.has(u.id)) { out.users.push(u); emails.add(em); ids.add(u.id); }
+  }
+  for (const t of Object.keys((local && local.sessions) || {})) if (!out.sessions[t]) out.sessions[t] = local.sessions[t];
+  let maxId = Number(out.nextId) || 1;
+  for (const u of out.users) if ((u.id || 0) + 1 > maxId) maxId = u.id + 1;
+  out.nextId = maxId;
+  return out;
+}
 async function loadRemote() {
   if (!kvConfigured()) return;
   try {
     const text = await kvGet();
+    let parsed = null;
     if (text) {
-      const parsed = JSON.parse(text);
-      if (parsed && Array.isArray(parsed.users)) {
-        db = Object.assign({ users: [], sessions: {}, nextId: 1, settings: {} }, parsed);
-        if (!db.settings || typeof db.settings !== 'object') db.settings = {};
-        for (const u of db.users) { if (typeof u.coins !== 'number') u.coins = START_COINS; if (!Array.isArray(u.items)) u.items = []; }
-        console.log('Loaded ' + db.users.length + ' accounts from remote storage.');
-        return;
-      }
+      try { parsed = JSON.parse(text); } catch (e) { parsed = null; }
     }
+    if (parsed && Array.isArray(parsed.users)) {
+      db = mergeDb(parsed, db);
+      for (const u of db.users) { if (typeof u.coins !== 'number') u.coins = START_COINS; if (!Array.isArray(u.items)) u.items = []; }
+      kvLoaded = true;
+      if (kvRetry) { clearInterval(kvRetry); kvRetry = null; }
+      console.log('Loaded ' + db.users.length + ' accounts from remote storage.');
+      pushRemote();
+      return;
+    }
+    kvLoaded = true;
+    if (kvRetry) { clearInterval(kvRetry); kvRetry = null; }
     await kvSet(JSON.stringify(db));
     console.log('Remote storage was empty: saved current accounts there.');
-  } catch (e) { console.error('Could not load remote storage:', e.message); }
+  } catch (e) {
+    console.error('Could not load remote storage:', e.message, '- will retry. Local changes are kept until then.');
+    /* Do not overwrite the cloud copy until it has loaded once. Retry every 5 seconds. */
+    if (!kvRetry) kvRetry = setInterval(function () { loadRemote(); }, 5000);
+  }
 }
 
 function saveDB() {
@@ -873,6 +901,7 @@ const CMD_HELP = [
   '/resetelo <player>             set Elo back to 1000',
   '/rename <player> <new name>    change a player name',
   '/users                         list players and coins',
+  '/emails                        list every account email (works for offline players too)',
   '',
   'OWNER POWERS',
   '/pause [text]                  freeze every online game now (your text shows on screen)',
@@ -943,6 +972,10 @@ async function handleAdminCommand(req, res, user) {
         saveDB(); broadcastMusic();
         out = 'Now playing for everyone: ' + db.settings.music.title + '\nIt plays on every screen until you type /music stop. (Browsers may need one click on play at first.)';
       }
+    } else if (cmd === 'emails') {
+      out = db.users.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(u =>
+        '#' + u.id + ' ' + u.name + ' <' + (u.email || '') + '>' + (isOwner(u) ? ' (owner)' : '') + (u.banned ? ' (BANNED)' : '') + (isOnline(u.id) ? ' (online)' : ' (offline)')
+      ).join('\n') || 'No accounts yet.';
     } else if (cmd === 'users') {
       out = db.users.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(u => {
         const tags = [];
@@ -1438,7 +1471,7 @@ const server = http.createServer(async (req, res) => {
       if (m === 'POST' && p === '/api/tts') return handleTTS(req, res);
       if (m === 'GET' && p === '/api/tts/status') return json(res, 200, { available: voiceEngine() !== 'browser', engine: voiceEngine(), cloned: !!db.settings.voiceId });
       if (m === 'GET' && p === '/api/site') return json(res, 200, { announcement: db.settings.announcement || '', event: publicEvent(), season: publicSeason(), pause: pauseState(), music: publicMusic() });
-      if (m === 'GET' && p === '/api/storage') return json(res, 200, { remote: !!(KV_URL && KV_TOKEN), key: KV_KEY });
+      if (m === 'GET' && p === '/api/storage') return json(res, 200, { remote: !!(KV_URL && KV_TOKEN), loaded: !!(KV_URL && KV_TOKEN) && kvLoaded, key: KV_KEY, users: db.users.length });
       if (m === 'GET' && p === '/api/voice/status') return voiceStatus(res);
       if (m === 'POST' && p === '/api/signup') return handleSignup(req, res);
       if (m === 'POST' && p === '/api/login') return handleLogin(req, res);
